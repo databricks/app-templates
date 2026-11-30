@@ -32,18 +32,23 @@ test('follows a growing reply, and stops after the user scrolls up', async ({
       last.appendChild(chunk);
     }, px);
 
-  const following: number[] = [];
   for (let i = 0; i < 8; i++) {
     await grow(120);
-    await page.waitForTimeout(400);
-    following.push(await gap());
+    // Well under one 120px chunk: it keeps up. Poll, since the spring can be slow on CI.
+    await expect.poll(gap, { timeout: 5000 }).toBeLessThan(60);
   }
-  expect(Math.max(...following)).toBeLessThan(60); // well under one 120px chunk: it keeps up
+  // Let the follow spring settle at the bottom before the user scrolls up.
+  await expect.poll(gap, { timeout: 5000 }).toBeLessThanOrEqual(1);
 
   // The user scrolls up to read; further growth must not pull them back down.
-  await chatPage.scrollContainer.evaluate((el) => el.scrollBy(0, -400));
-  await page.waitForTimeout(400);
+  // A real wheel input, not scrollBy: the library escapes on wheel synchronously, while a
+  // programmatic scroll is only detected after a timeout and can lose to a retained animation.
+  await chatPage.scrollContainer.hover();
+  await page.mouse.wheel(0, -400);
+  await expect.poll(gap).toBeGreaterThan(300);
   const afterScrollUp = await gap();
+  // Absence check: nothing to poll for, so a fixed wait. A longer wait here can only
+  // make a broken implementation pass, never make a correct one fail.
   for (let i = 0; i < 4; i++) {
     await grow(120);
     await page.waitForTimeout(300);

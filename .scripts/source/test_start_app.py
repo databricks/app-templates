@@ -107,3 +107,44 @@ def test_unknown_ref_fails_cleanly(upstream, workdir, capsys):
 
 def test_pin_is_a_full_commit_sha():
     assert len(load_start_app().CHAT_UI_REF) == 40
+
+
+class _FakeProcess:
+    pid = 1234
+    returncode = 1
+
+    def poll(self):
+        return 1
+
+    def terminate(self):
+        pass
+
+    def wait(self, timeout=None):
+        return 1
+
+    def kill(self):
+        pass
+
+
+def test_run_fails_fast_when_the_chat_ui_cannot_be_fetched(workdir, monkeypatch, capsys):
+    monkeypatch.setenv("DATABRICKS_APP_NAME", "test")  # skip the local port checks
+    start_app = load_start_app()
+    manager = start_app.ProcessManager()
+    monkeypatch.setattr(manager, "clone_frontend_if_needed", lambda *a, **k: False)
+    started = []
+    monkeypatch.setattr(manager, "start_process", lambda *a, **k: started.append(a))
+    assert manager.run([]) == 1
+    assert not started  # neither the backend nor the frontend was started
+    out = capsys.readouterr().out
+    assert "not starting" in out and "--no-ui" in out
+
+
+def test_run_with_no_ui_does_not_fetch_the_chat_ui(workdir, monkeypatch):
+    monkeypatch.setenv("DATABRICKS_APP_NAME", "test")
+    start_app = load_start_app()
+    manager = start_app.ProcessManager(no_ui=True)
+    fetched = []
+    monkeypatch.setattr(manager, "clone_frontend_if_needed", lambda *a, **k: fetched.append(1) or True)
+    monkeypatch.setattr(manager, "start_process", lambda *a, **k: _FakeProcess())
+    manager.run([])
+    assert not fetched

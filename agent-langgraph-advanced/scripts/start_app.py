@@ -44,7 +44,7 @@ FRONTEND_READY = [r"Server is running on http://localhost"]
 # Set CHAT_UI_REF to a branch, tag or commit to use a different one (CHAT_UI_REF=main
 # follows the default branch). A local ./e2e-chatbot-app-next directory, if present,
 # is used as-is and CHAT_UI_REF is ignored.
-CHAT_UI_REF = "5fff6241fac047c7687ab2c5e7b769f4f692bfe1"
+CHAT_UI_REF = "992af6d59671bf6b544840d819f5c23665c36c6a"
 CHAT_UI_REPO_URLS = (
     "https://github.com/databricks/app-templates.git",
     "git@github.com:databricks/app-templates.git",
@@ -247,11 +247,17 @@ class ProcessManager:
 
         if not self.no_ui:
             if not self.clone_frontend_if_needed():
-                print("WARNING: Failed to clone frontend. Continuing with backend only.")
-                self.no_ui = True
-            else:
-                # Set API_PROXY environment variable for frontend to connect to backend
-                os.environ["API_PROXY"] = f"http://localhost:{self.port}/invocations"
+                # Fail fast: an app that silently runs without its UI looks healthy but isn't.
+                # API-only apps opt out explicitly with --no-ui.
+                print(
+                    "ERROR: Could not get the chat UI, so the app is not starting.\n"
+                    "  - Check CHAT_UI_REF and that github.com is reachable, or\n"
+                    "  - put your own copy of the UI at ./e2e-chatbot-app-next, or\n"
+                    "  - run with --no-ui for an API-only app (in a deployed app, use `uv run start-server`)."
+                )
+                return 1
+            # Set API_PROXY environment variable for frontend to connect to backend
+            os.environ["API_PROXY"] = f"http://localhost:{self.port}/invocations"
 
         # Open log files
         self.backend_log = self.log_files.enter_context(open("backend.log", "w", buffering=1))

@@ -111,7 +111,8 @@ def test_grant_rejects_an_unexpected_table_name(boot, table_prefix):
     [
         ("/", "Your review app is running"),
         ("/_review/review.js", "export const review"),
-        ("/setup", "Review App setup"),
+        ("/setup", "MLflow Review · Setup"),
+        ("/favicon.svg", "<svg"),
     ],
 )
 def test_pages_are_served_with_the_security_headers(boot, path, text):

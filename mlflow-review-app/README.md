@@ -51,6 +51,9 @@ await review.setStatus(queues[0].id, items[0].id, 'COMPLETE');
 [AGENTS.md](AGENTS.md) has the full client API. Do not edit `review_queue/`: it holds the access
 checks.
 
+Tab name and icon: change `<title>` in `static/index.html`, and replace `static/favicon.svg`. The
+`/setup` page uses the same icon.
+
 To use React or another framework, build into `static/` (for example Vite with `outDir: 'static'`),
 or change the `StaticFiles` directory in `app.py` to your build folder.
 

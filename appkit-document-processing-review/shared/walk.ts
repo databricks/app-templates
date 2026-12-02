@@ -1,7 +1,7 @@
 /**
  * Turns any AI-function output into a flat list of reviewable values.
  *
- * Nothing here knows a field name. Three shapes are recognised, in order:
+ * Nothing here knows a field name. Two roots are recognised, in order:
  *
  *  - `{response: ...}`          ai_extract (an object) or ai_classify 2.x (an
  *                               array of labels). Leaves are usually
@@ -11,7 +11,9 @@
  *  - `{document: {elements:[]}}` ai_parse_document. Each element is a leaf whose
  *                               value is `content`, with its own `confidence`
  *                               and an inline `bbox`.
- *  - anything else              walked as-is; bare scalars are their own values.
+ *
+ * A document with neither has nothing to review: what is left is evidence
+ * (`metadata`) or failure detail (`error_message`), never values.
  *
  * Confidence and evidence are optional everywhere: a function that provides
  * neither still produces an editable, approvable form.
@@ -222,18 +224,25 @@ export function walk(doc: unknown): WalkResult {
 
   // Field root, in precedence order. A `response` key is the root whatever it
   // holds - ai_classify returns an array there - and a null one has nothing to
-  // review. Walking the whole document instead would offer `metadata` and
-  // `error_message` as values.
+  // review. Without either root there is nothing to review either: the rest of
+  // the document is evidence (`metadata`) or failure detail (`error_message`).
   let leaves: Leaf[] = [];
   if ('response' in doc) {
     leaves = doc.response === null ? [] : emit(doc.response, 'response', ['response'], null, null);
   } else if (Array.isArray(document.elements)) {
     leaves = emit(document.elements, 'document.elements', ['document', 'elements'], 'elements', null);
-  } else {
-    leaves = emit(doc, '', [], null, null);
   }
 
   return { leaves, citations, pageImages };
+}
+
+/**
+ * Whether there is anything a reviewer could agree with or correct. Object and
+ * array values are shown read-only, so a document of only those (or none) has
+ * nothing to approve - usually a failed or empty AI call.
+ */
+export function hasEditableValues(doc: unknown): boolean {
+  return walk(doc).leaves.some((l) => l.kind !== 'json');
 }
 
 /** Flat path -> value map, used to compare an approved document with the model's. */

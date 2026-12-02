@@ -75,7 +75,8 @@ function coerce(original: unknown, text: string): { ok: true; value: unknown } |
  * what the form rendered.
  *
  * This is the whole authorisation rule, and it is deliberately a whitelist.
- * The walker roots at `response` (or at `document.elements`), so anything
+ * The walker roots at `response` or at `document.elements`, and offers
+ * nothing for a document with neither, so anything
  * outside it - `metadata.citations[*].bbox`, `metadata.pages[*].image_uri` - is
  * never offered, and inside it `confidence_score`, `citation_ids` and `bbox` are
  * never leaves. The evidence a reviewer is shown cannot be edited because the

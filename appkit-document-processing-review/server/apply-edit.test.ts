@@ -75,6 +75,18 @@ describe('applyEdit', () => {
     }
   });
 
+  it('refuses every edit to a document with no response or document.elements', () => {
+    const d = {
+      document: null,
+      metadata: { pages: [{ id: 1, image_uri: '/Volumes/c/s/v/p.png' }] },
+      error_message: 'x',
+    };
+    expect(edit(d, 'metadata.pages[0].image_uri', '/Volumes/x/y/z/evil.png')).toBe(false);
+    expect(edit(d, 'metadata.pages[0].id', '2')).toBe(false);
+    expect(edit(d, 'error_message', 'y')).toBe(false);
+    expect(d.metadata.pages[0]).toEqual({ id: 1, image_uri: '/Volumes/c/s/v/p.png' });
+  });
+
   it('edits a field whose name contains a dot, which ai_extract allows', () => {
     const d = { response: { 'unit.price': { value: 70.8 }, 'store.name': { value: 'OLD NAVY' } } };
     expect(edit(d, 'response.unit.price', '9.99')).toBe(true);

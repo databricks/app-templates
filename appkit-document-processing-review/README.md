@@ -16,6 +16,11 @@ Any table with `id STRING` and a `response VARIANT` holding AI function output.
 Confidence and evidence are optional, so a function that provides neither still
 gives an editable, approvable form.
 
+Values are read from the variant's `response` key, or from `document.elements` for
+`ai_parse_document`. A variant with neither has nothing to review and can't be approved,
+nor can one whose values are all objects or arrays (shown read-only). A plain `response`
+(a string or a number) is a single value.
+
 | Input                          | Values discovered                                         | Confidence                                            | Evidence on the page    |
 | ------------------------------ | --------------------------------------------------------- | ----------------------------------------------------- | ----------------------- |
 | `ai_extract`                   | one per field, arrays flattened to `line_items[0].amount` | yes                                                   | citation bbox per value |
@@ -180,7 +185,7 @@ has no proxy to supply.
   `INPUT_TABLE` at a view that filters to the slice a reviewer should work through.
 - Cross-page citation resolution is implemented but untested - no field in the sample
   corpora cites page 2.
-- Numbers beyond about 15 significant digits lose precision in `approved_response` even when
-  unedited, because the server rebuilds the document with `JSON.parse`. Extract long
-  identifiers as strings.
+- Numbers beyond about 15 significant digits are rounded by JavaScript, so the form shows
+  the rounded value and `approved_response` stores it, even when the reviewer leaves the field
+  alone. `INPUT_TABLE` keeps the exact value. Extract long identifiers as strings.
 - Pinned to AppKit 0.98.0, matching the other AppKit templates.

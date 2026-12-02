@@ -1,5 +1,5 @@
 import { describe, expect, test } from 'vitest';
-import { walk, valuesByPath } from './walk';
+import { hasEditableValues, walk, valuesByPath } from './walk';
 
 /**
  * The walker is the only part of this app that has to understand a shape, so
@@ -191,12 +191,15 @@ describe('field names containing a dot', () => {
 });
 
 describe('shapes with no recognised envelope', () => {
-  test('bare scalars are their own values', () => {
-    const { leaves } = walk({ category: 'apparel', score: 0.5 });
-    expect(leaves.map((l) => [l.path, l.value, l.kind])).toEqual([
-      ['category', 'apparel', 'text'],
-      ['score', '0.5', 'number'],
-    ]);
+  test('a document with no response or document.elements has nothing to review', () => {
+    for (const doc of [
+      { category: 'apparel', score: 0.5 },
+      { metadata: { pages: [{ id: 1, image_uri: '/Volumes/c/s/v/p.png' }] }, error_message: 'x' },
+      { document: null, metadata: { pages: [{ id: 1, image_uri: '/Volumes/c/s/v/p.png' }] }, error_message: 'x' },
+      {},
+    ]) {
+      expect(walk(doc).leaves).toEqual([]);
+    }
   });
 
   test('an empty object is reported as one read-only leaf rather than vanishing', () => {
@@ -238,6 +241,25 @@ describe('shapes with no recognised envelope', () => {
   test('non-objects are handled without throwing', () => {
     expect(walk(null).leaves).toEqual([]);
     expect(walk('a string').leaves).toEqual([]);
+  });
+});
+
+describe('hasEditableValues, which gates Approve on the server', () => {
+  test('read-only values alone, or none, leave nothing to approve', () => {
+    for (const doc of [
+      {},
+      { response: {} },
+      { response: null },
+      { response: [] },
+      { response: { o: { value: { a: 1 } } } },
+    ]) {
+      expect(hasEditableValues(doc)).toBe(false);
+    }
+  });
+
+  test('one scalar value is enough, including a bare scalar response', () => {
+    expect(hasEditableValues({ response: { total: { value: 12.5 } } })).toBe(true);
+    expect(hasEditableValues({ response: 'text' })).toBe(true);
   });
 });
 

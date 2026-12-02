@@ -67,9 +67,9 @@ export function FieldList({
   */
   // Blocking depends on emptiness alone, which holds with or without confidence.
   const missing = fields.filter((f) => widgetOf(f) !== 'json' && valueOf(f).trim() === '');
-  // No values at all means the AI call failed or found nothing; approving that
-  // would record the failure as agreed. The server refuses it too.
-  const empty = loaded && fields.length === 0;
+  // No editable values means the AI call failed or found nothing; approving
+  // that would record the failure as agreed. The server refuses it too.
+  const empty = loaded && fields.every((f) => widgetOf(f) === 'json');
   const blocked = !loaded || empty || missing.length > 0;
 
   /*
@@ -196,7 +196,7 @@ export function FieldList({
       {error && <p className="mt-3 text-xs text-destructive">{error}</p>}
       {empty && (
         <p className="mt-3 text-xs text-destructive">
-          The model returned no values for this document, so there is nothing to approve.
+          The model returned no editable values for this document, so there is nothing to approve.
         </p>
       )}
       {missing.length > 0 && (

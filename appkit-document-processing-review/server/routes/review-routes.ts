@@ -1,7 +1,8 @@
 import { z } from 'zod';
 import type { Application, Request } from 'express';
 import { AuthenticationError, sql } from '@databricks/appkit';
-import { applyEdits, editablePaths, MAX_EDITS, MAX_PATH_LENGTH, MAX_VALUE_LENGTH } from '../apply-edit';
+import { applyEdits, MAX_EDITS, MAX_PATH_LENGTH, MAX_VALUE_LENGTH } from '../apply-edit';
+import { hasEditableValues } from '../../shared/walk';
 
 /**
  * Every SQL statement the app runs.
@@ -260,14 +261,15 @@ export function setupReviewRoutes(appkit: AppKitWithAnalytics) {
         `,
           { id: sql.string(documentId) }
         );
-        const approved = asObject(rows(current)[0]?.base);
-        if (approved === null || typeof approved !== 'object') {
+        const found = rows(current);
+        if (found.length === 0) {
           res.status(404).json({ error: 'Document not found' });
           return;
         }
+        const approved = asObject(found[0]?.base);
         // A failed AI call leaves nothing to review; approving it would log
         // the failure as agreed. The form disables Approve for the same case.
-        if (editablePaths(approved).size === 0) {
+        if (!hasEditableValues(approved)) {
           res.status(400).json({ error: 'This document has no values to approve' });
           return;
         }

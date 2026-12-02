@@ -90,6 +90,7 @@ def test_a_save_writes_as_the_reviewer_and_overrides_only_their_own_answer(boot)
         {"tone": {"value": {"x": 1}}},  # not an option, and not hashable
         {"score": {"value": 9}},  # out of range
         {"score": {"value": True}},  # a boolean is not a number
+        {"score": {"value": 10**400}},  # too big for a float
         {"correct": {"value": True, "rationale": "x"}},  # comments are off for this question
         {"correct": "yes"},  # an answer is an object
         {},  # no answers
@@ -183,6 +184,16 @@ def test_text_answers_are_capped_even_without_max_length():
         validate_value(q, "x" * 10_001)
     with pytest.raises(ReviewError):
         validate_value({"title": "notes", "text": {"max_length": 5}}, "x" * 6)
+
+
+def test_numbers_must_fit_in_a_double_even_without_a_range():
+    from review_queue.backend import ReviewError, validate_value
+
+    q = {"title": "n", "numeric": {}}
+    validate_value(q, 2**53)
+    for value in (2**53 + 1, -(2**53) - 1, 10**400, float("inf"), float("nan")):
+        with pytest.raises(ReviewError):
+            validate_value(q, value)
 
 
 @pytest.mark.parametrize("status", [[], {}, None, 1])

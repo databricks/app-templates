@@ -241,7 +241,10 @@ def validate_value(q: dict, value: Any) -> None:
     elif "numeric" in q:
         lo, hi = q["numeric"].get("min_value"), q["numeric"].get("max_value")
         # bool is an int in Python, but not a number answer.
-        if isinstance(value, bool) or not isinstance(value, (int, float)) or not math.isfinite(value):
+        if isinstance(value, bool) or not isinstance(value, (int, float)):
+            raise bad
+        # Floats must be finite. Ints must fit in a double, as JSON readers and MLflow store numbers as doubles.
+        if (isinstance(value, float) and not math.isfinite(value)) or (isinstance(value, int) and abs(value) > 2**53):
             raise bad
         if (lo is not None and value < lo) or (hi is not None and value > hi):
             raise bad

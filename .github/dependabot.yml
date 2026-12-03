@@ -31,6 +31,7 @@ updates:
       - "/agentic-support-console/seed"
       - "/appkit-all-in-one"
       - "/appkit-analytics"
+      - "/appkit-document-processing-review"
       - "/appkit-files"
       - "/appkit-genie"
       - "/appkit-lakebase"

@@ -75,6 +75,25 @@ See `.scripts/agent-integration-tests/AGENTS.md` for module-level detail.
    `validation-config.yaml` points the template at both (`replace`) and makes three
    MCP tool calls as the user (`mcp_calls`): list the endpoints, forward `Accept`
    to httpbin, and confirm `X-HTTP-Method-Override` is refused.
+6. **`appkit-document-processing-review` fixtures** (one-time, shared). The app reads
+   `INPUT_TABLE` and appends approvals as the signed-in user, and it only accepts a
+   plain `catalog.schema.table` name (no hyphens), so it gets its own schema,
+   `main.apps_e2e_docreview`. Its page image sits in a subfolder of the shared
+   `uc-volume`, the case the template's image paths have to get right. As a user
+   who can create the schema:
+   ```bash
+   # Run fixtures/docreview/setup.sql on the shared app's SQL warehouse (one
+   # statement at a time with the SQL statements API, or paste it into the SQL
+   # editor), then upload the page image it cites:
+   databricks fs mkdir -p dogfood \
+     "dbfs:/Volumes/<uc-volume catalog>/<schema>/<volume>/docreview-e2e"
+   databricks fs cp -p dogfood \
+     .scripts/agent-integration-tests/fixtures/docreview/page0.png \
+     "dbfs:/Volumes/<uc-volume catalog>/<schema>/<volume>/docreview-e2e/page0.png"
+   ```
+   `setup.sql` hard-codes the dogfood volume path in the document's `image_uri`;
+   change it if the shared volume differs. Each run appends approvals to the
+   fixture's append-only log, which is expected.
 
 ## Running
 

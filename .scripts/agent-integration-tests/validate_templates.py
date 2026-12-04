@@ -30,6 +30,7 @@ from helpers import (
 )
 from validate_transforms import (
     app_yaml_from_bundle,
+    evaluate_scan,
     mcp_result_text,
     parse_mcp_response,
     parse_spa_assets,
@@ -62,14 +63,21 @@ def render_report(rows: list[dict]) -> str:
         "",
         f"**{passed}/{total} passed** — {failed} failed, {skipped} skipped",
         "",
-        "| Template | Mode | Verify | Result | Duration |",
-        "| --- | --- | --- | --- | --- |",
     ]
+    # The Scan column appears only when a run recorded Apps security scan results.
+    with_scan = any(r.get("scan") for r in rows)
+    if with_scan:
+        lines += ["| Template | Mode | Verify | Result | Duration | Scan |",
+                  "| --- | --- | --- | --- | --- | --- |"]
+    else:
+        lines += ["| Template | Mode | Verify | Result | Duration |",
+                  "| --- | --- | --- | --- | --- |"]
     for r in sorted(rows, key=lambda r: (r["outcome"] != "failed", r["template"])):
-        lines.append(
-            f"| {r['template']} | {r['mode']} | {r['verify']} | "
-            f"{mark.get(r['outcome'], r['outcome'])} | {r['duration']:.1f}s |"
-        )
+        row = (f"| {r['template']} | {r['mode']} | {r['verify']} | "
+               f"{mark.get(r['outcome'], r['outcome'])} | {r['duration']:.1f}s |")
+        if with_scan:
+            row += f" {r.get('scan') or ''} |"
+        lines.append(row)
     lines.append("")
     return "\n".join(lines)
 
@@ -442,6 +450,72 @@ def run_mcp_calls(app_url: str, storage_state: str, calls) -> None:
             req.dispose()
 
 
+SCAN_WAIT_SECONDS = 240  # a scan normally finishes within ~10s of the deploy
+
+
+def _api_get(path: str, profile: str) -> dict:
+    result = _run_cmd(["databricks", "api", "get", path, "-p", profile], timeout=60)
+    if result.returncode != 0 or not result.stdout.strip():
+        return {}
+    try:
+        return json.loads(result.stdout)
+    except json.JSONDecodeError:
+        return {}
+
+
+def deploy_scan_result(app_name: str, profile: str) -> tuple[str, str, list[dict]]:
+    """The Apps security scan of the app's active deployment: (deployment id, status, findings).
+
+    The platform scans each deployment's source with semgrep during the build and keeps the
+    outcome on the deployment. `databricks apps` doesn't print it, so read it from the API,
+    waiting while it's still UNSPECIFIED (the scan can finish after the app is serving).
+    """
+    app = _api_get(f"/api/2.0/apps/{app_name}", profile)
+    deployment_id = (app.get("active_deployment") or {}).get("deployment_id") or app.get("last_deployment_id", "")
+    if not deployment_id:
+        return "", "UNSPECIFIED", []
+    status = "UNSPECIFIED"
+    deadline = time.time() + SCAN_WAIT_SECONDS
+    while True:
+        dep = _api_get(f"/api/2.0/apps/{app_name}/deployments/{deployment_id}", profile)
+        status = dep.get("scan_status", "UNSPECIFIED").replace("APP_DEPLOYMENT_SCAN_STATUS_", "")
+        if status != "UNSPECIFIED" or time.time() >= deadline:
+            break
+        time.sleep(10)
+    findings = []
+    if status == "FINDINGS":
+        raw = _api_get(f"/api/2.0/apps/{app_name}/deployments/{deployment_id}/scanFindings", profile)
+        for f in raw.get("app_deployment_scan_findings", []):
+            findings.append({
+                "rule": f.get("rule_id"),
+                "severity": (f.get("severity") or "").replace("SCAN_FINDING_SEVERITY_", ""),
+                "path": f.get("file_path"),
+                "line": f.get("line"),
+                "message": (f.get("message") or "").strip(),
+            })
+    return deployment_id, status, findings
+
+
+def check_deploy_scan(template: str, app_name: str, profile: str, mode: str) -> None:
+    """Record the deployment's security scan for the report, and fail per `mode` (evaluate_scan)."""
+    if mode == "off":
+        return
+    deployment_id, status, findings = deploy_scan_result(app_name, profile)
+    ok, summary = evaluate_scan(status, findings, mode)
+    _log(f"  security scan of deployment {deployment_id or '?'}: {summary}")
+    for f in findings:
+        _log(f"    [{f['severity']}] {f['rule']} {f['path']}:{f['line']}: {f['message'][:200]}")
+    scans = getattr(pytest, "_val_scans", None)
+    if scans is None:
+        scans = pytest._val_scans = {}
+    scans[template] = ("✅ " if status == "CLEAN" else "⚠️ " if ok else "❌ ") + summary
+    assert ok, (
+        f"Apps security scan of {template} (deployment {deployment_id}): {summary}. "
+        "Fix the finding, or suppress a false positive inline with a short justification "
+        "(see the Security Scanning section of .claude/AGENTS.md)."
+    )
+
+
 def _load_cfg(config):
     path = Path(config.getoption("--config") or DEFAULT_CONFIG_PATH)
     return load_validation_config(path, resolve_workspace_root=False)
@@ -568,6 +642,9 @@ def test_validate_template(val_template, val_cfg, request):
         except Exception:
             _log_build_failure(shared_app, val_cfg.profile)
             raise
+        # After the serve checks, so a scan failure never hides a serving one.
+        check_deploy_scan(val_template.name, shared_app, val_cfg.profile,
+                          request.config.getoption("--val-scan"))
 
 
 # ---------------------------------------------------------------------------

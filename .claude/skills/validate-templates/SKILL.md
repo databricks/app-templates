@@ -117,6 +117,15 @@ stdout).
 
 ## Interpreting results
 
+**Security scan.** After a template serves, the run reads the Apps security scan of
+that deployment (semgrep, run by the platform during the build) and puts it in the
+report's Scan column. Any ERROR finding fails the template, with the rule and
+location in the error; WARNING/INFO findings are listed but pass. No usable result
+(`UNAVAILABLE` etc.) passes but is shown, since it's the platform's side; use
+`--val-scan strict` to fail on that too, or `--val-scan off` to skip. If every scan
+is `UNAVAILABLE`, restart the shared app's compute (`databricks apps stop`, then
+`start`) after a runtime rollout, and check again.
+
 `logs/validation-report.md` groups templates by outcome. Expected non-pass buckets
 that are **not** template bugs:
 

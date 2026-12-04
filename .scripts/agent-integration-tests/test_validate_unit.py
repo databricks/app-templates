@@ -545,3 +545,38 @@ def test_app_yaml_from_bundle():
     assert exp == {"name": "MLFLOW_EXPERIMENT_ID", "valueFrom": "experiment"}
     assert app_yaml_from_bundle("bundle: {name: x}\n") is None
     assert app_yaml_from_bundle("resources: {apps: {a: {config: {env: []}}}}\n") is None
+
+
+def test_evaluate_scan_modes():
+    from validate_transforms import evaluate_scan
+
+    err = {"rule": "r.err", "severity": "ERROR", "path": "a.py", "line": 3}
+    warn = {"rule": "r.warn", "severity": "WARNING", "path": "b.py", "line": 7}
+    # clean passes in every mode
+    for mode in ("enforce", "strict", "off"):
+        assert evaluate_scan("CLEAN", [], mode) == (True, "clean")
+    # an ERROR finding fails enforce and strict, and names the rule and location
+    ok, summary = evaluate_scan("FINDINGS", [err, warn], "enforce")
+    assert not ok and "r.err at a.py:3" in summary and "1 error(s)" in summary
+    assert not evaluate_scan("FINDINGS", [err], "strict")[0]
+    assert evaluate_scan("FINDINGS", [err], "off")[0]
+    # warnings only: listed, but pass
+    ok, summary = evaluate_scan("FINDINGS", [warn], "enforce")
+    assert ok and "r.warn at b.py:7" in summary
+    # no usable result: passes enforce (platform side), fails strict
+    for status in ("UNAVAILABLE", "PARTIAL", "NOT_SCANNED", "UNSPECIFIED"):
+        ok, summary = evaluate_scan(status, [], "enforce")
+        assert ok and status in summary
+        assert not evaluate_scan(status, [], "strict")[0]
+
+
+def test_render_report_scan_column_only_when_recorded():
+    from validate_templates import render_report
+
+    base = {"mode": "deploy", "verify": "html", "outcome": "passed", "duration": 1.0}
+    plain = render_report([{"template": "a", **base}])
+    assert "| Template | Mode | Verify | Result | Duration |" in plain and "Scan" not in plain
+    md = render_report([{"template": "a", **base, "scan": "✅ clean"}, {"template": "b", **base}])
+    assert "| Template | Mode | Verify | Result | Duration | Scan |" in md
+    assert "| a | deploy | html | ✅ pass | 1.0s | ✅ clean |" in md
+    assert "| b | deploy | html | ✅ pass | 1.0s |  |" in md

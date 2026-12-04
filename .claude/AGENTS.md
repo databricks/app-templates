@@ -131,9 +131,9 @@ not synced into templates) for prerequisites, commands, and how to read the repo
 
 ## Security Scanning (semgrep)
 
-Databricks Apps runs semgrep with the community rules against deployed app source, so every template must scan cleanly. Keep it that way when editing:
+Databricks Apps runs semgrep against each deployment's source and records the result on the deployment, so every template must scan cleanly. The deploy validation (`validate_templates.py`) checks it: after the serve checks it reads the deployment's scan from the Apps API, puts it in the report's Scan column, and fails the template on any ERROR finding (`--val-scan strict` also fails when the platform produced no scan result; `--val-scan off` skips it). Keep it clean when editing:
 
-- Prefer real fixes. When a finding is a false positive (e.g. `subprocess` with a script-built argument list, calls to Databricks endpoints flagged by OpenAI-platform rules), suppress it inline with `# nosemgrep: <rule-id>` plus a short justification.
+- Prefer real fixes. If a false positive comes from how the code is written rather than what it does (e.g. a ruamel.yaml instance named `yaml`, so `yaml.load(...)` matches a PyYAML rule), rewording it is better than a suppression. Otherwise, when a finding is a false positive (e.g. `subprocess` with a script-built argument list, calls to Databricks endpoints flagged by OpenAI-platform rules), suppress it inline with `# nosemgrep: <rule-id>` plus a short justification.
 - Agent `pyproject.toml` files set `exclude-newer = "7 days"` under `[tool.uv]` (dependency cooldown; needs uv >= 0.9.17). npm `package.json` dependencies use exact versions.
 - Pin GitHub Actions to commit SHAs (with the tag in a trailing comment).
 

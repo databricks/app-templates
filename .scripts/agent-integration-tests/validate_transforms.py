@@ -149,3 +149,47 @@ def app_yaml_from_bundle(databricks_yml: str) -> str | None:
             entry["valueFrom"] = entry.pop("value_from")
         env.append(entry)
     return yaml.safe_dump({"command": config["command"], "env": env}, sort_keys=False)
+
+
+# Scan statuses from the Apps API (`AppDeploymentScanStatus`, prefix stripped) that mean the
+# platform produced a usable result for the deployment.
+SCAN_RESULT_STATUSES = {"CLEAN", "FINDINGS"}
+
+
+def evaluate_scan(status: str, findings: list[dict], mode: str = "enforce") -> tuple[bool, str]:
+    """Judge a deployment's Apps security scan. Pure, so unit-testable.
+
+    `status` is the deployment's `scan_status` without the `APP_DEPLOYMENT_SCAN_STATUS_`
+    prefix; `findings` are `{rule, severity, path, line}` dicts with severity
+    `ERROR` / `WARNING` / `INFO`. Modes:
+      - `enforce`: fail on any ERROR finding. No usable result (UNAVAILABLE, PARTIAL,
+        NOT_SCANNED, UNSPECIFIED) is reported but passes: that's the platform's side.
+      - `strict`: also fail when there's no usable result.
+      - `off`: always pass.
+    Returns (ok, one-line summary).
+    """
+    errors = [f for f in findings if f.get("severity") == "ERROR"]
+    others = [f for f in findings if f.get("severity") != "ERROR"]
+
+    def where(fs):
+        return ", ".join(f"{f.get('rule')} at {f.get('path')}:{f.get('line')}" for f in fs)
+
+    if status == "CLEAN":
+        summary = "clean"
+    elif status == "FINDINGS":
+        parts = [f"{len(errors)} error(s)" if errors else "", f"{len(others)} warning/info" if others else ""]
+        summary = "findings: " + ", ".join(p for p in parts if p)
+    else:
+        summary = f"no scan result ({status})"
+    if errors:
+        summary += f" [{where(errors)}]"
+    elif others:
+        summary += f" [{where(others)}]"
+
+    if mode == "off":
+        return True, summary
+    if errors:
+        return False, summary
+    if mode == "strict" and status not in SCAN_RESULT_STATUSES:
+        return False, summary
+    return True, summary

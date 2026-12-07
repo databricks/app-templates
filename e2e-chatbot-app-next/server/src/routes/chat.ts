@@ -5,7 +5,6 @@ import {
   type Router as RouterType,
 } from 'express';
 import {
-  convertToModelMessages,
   createUIMessageStream,
   streamText,
   generateText,
@@ -55,6 +54,7 @@ import {
   postRequestBodySchema,
   type PostRequestBody,
   StreamCache,
+  titleRequestBodySchema,
   type VisibilityType,
   CONTEXT_HEADER_CONVERSATION_ID,
   CONTEXT_HEADER_USER_ID,
@@ -62,6 +62,7 @@ import {
 import { ChatSDKError } from '@databricks/chatbot-core/errors';
 import { storeMessageMeta } from '../lib/message-meta-store';
 import { drainStreamToWriter, fallbackToGenerateText } from '../lib/stream-fallback';
+import { toModelMessages } from '../lib/model-messages';
 
 export const chatRouter: RouterType = Router();
 
@@ -248,7 +249,7 @@ chatRouter.post('/', requireAuth, async (req: Request, res: Response) => {
     const streamId = generateUUID();
 
     const model = await myProvider.languageModel(selectedChatModel);
-    const modelMessages = await convertToModelMessages(uiMessages);
+    const modelMessages = await toModelMessages(uiMessages);
     const requestHeaders = {
       [CONTEXT_HEADER_CONVERSATION_ID]: id,
       [CONTEXT_HEADER_USER_ID]: session.user.email ?? session.user.id,
@@ -523,8 +524,15 @@ chatRouter.get(
  * POST /api/chat/title - Generate title from message
  */
 chatRouter.post('/title', requireAuth, async (req: Request, res: Response) => {
+  const parsed = titleRequestBodySchema.safeParse(req.body);
+  if (!parsed.success) {
+    const error = new ChatSDKError('bad_request:api');
+    const response = error.toResponse();
+    return res.status(response.status).json(response.json);
+  }
+
   try {
-    const { message } = req.body;
+    const message: ChatMessage = parsed.data.message;
     const title = await generateTitleFromUserMessage({ message });
     res.json({ title });
   } catch (error) {
@@ -566,6 +574,17 @@ async function generateTitleFromUserMessage({
   message: ChatMessage;
   maxMessageLength?: number;
 }) {
+  // Behind an agent (API_PROXY), every model call goes to the agent, so asking
+  // for a title would run the whole agent, tools included (#239). Use the first
+  // message instead.
+  if (process.env.API_PROXY) {
+    const text = message.parts
+      .find((part) => part.type === 'text')
+      ?.text.replace(/\s+/g, ' ')
+      .trim();
+    return text ? truncatePreserveWords(text, 80) : 'New chat';
+  }
+
   const model = await myProvider.languageModel('title-model');
 
   // Truncate each text part to the maxMessageLength

@@ -125,6 +125,8 @@ uv run start-server
      }'
    ```
 
+   Each request can have up to 20 questions of up to 1,000 characters each, and a `document_text` of up to 200,000 characters. Larger requests get a 400 response. The limits are `MAX_QUESTIONS`, `MAX_QUESTION_CHARS` and `MAX_DOCUMENT_CHARS` in `agent_server/agent.py`.
+
 ## Modifying your agent
 
 Required files for hosting with MLflow `AgentServer`:
@@ -153,12 +155,23 @@ This simplified example can be easily extended by integrating additional capabil
 
 See the ["Agent Framework Tools Documentation"](https://docs.databricks.com/aws/en/generative-ai/agent-framework/agent-tool).
 
+## What's yours, what's shared
+
+Once you've copied this template, the project is yours to change:
+
+| Part | Where | Owned by |
+|---|---|---|
+| Your agent | `agent_server/` (except `evaluate_agent.py`), `pyproject.toml`, `databricks.yml`, `app.yaml`, `AGENTS.md` | You. Change anything. |
+| Shared helpers | `scripts/`, `agent_server/evaluate_agent.py`, `.claude/skills/`, and `.github/workflows/deploy.yml` where present | Copied from shared sources in [databricks/app-templates](https://github.com/databricks/app-templates) (`.scripts/source/`). Your copy is yours to edit; there's no link back. |
+
+There's no automatic upgrade. To pick up later changes to the helper scripts or the agent code, compare your project with the latest version of this template in databricks/app-templates and bring over what you want.
+
 ## Evaluating your agent
 
 Evaluate your agent by calling the invoke function you defined for the agent locally.
 
 - Update your `evaluate_agent.py` file with the preferred evaluation dataset and scorers.
-- Your evaluation dataset must match the predict function signature. The wrapper takes a single argument named `data`, so each row should use `{"inputs": {"data": {...}}}` and the inner dict must match `AgentInput` (ex `document_text`, `questions: [{"text": str}]`).
+- Your evaluation dataset must match the predict function signature. The wrapper takes a single argument named `data`, so each row should use `{"inputs": {"data": {...}}}` and the inner dict must match `AgentInput` (`document_text: str`, `questions: list[str]`, within the limits above).
 
 Run the evaluation using the evaluation script:
 

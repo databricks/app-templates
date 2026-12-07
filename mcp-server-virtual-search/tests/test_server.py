@@ -24,6 +24,7 @@ os.environ["VIRTUAL_MCP_CONFIG"] = json.dumps(
 import asyncio  # noqa: E402
 
 import httpx  # noqa: E402
+import psycopg  # noqa: E402
 import pytest  # noqa: E402
 from starlette.testclient import TestClient  # noqa: E402
 
@@ -297,6 +298,95 @@ def test_local_development_rejects_non_loopback_hosts(client, monkeypatch):
 
 
 # --------------------------------------------------------------------------- #
+# Security headers, Origin check and /api/index-status
+# --------------------------------------------------------------------------- #
+
+APP_URL = "https://mcp-virtual-1234567890.aws.databricksapps.com"
+SEND_MESSAGE = {"name": "slack__slack_send_message", "arguments": {"text": "hi"}}
+
+
+@pytest.fixture
+def deployed(monkeypatch):
+    monkeypatch.setenv("DATABRICKS_APP_URL", APP_URL)
+    monkeypatch.delenv("ALLOWED_ORIGINS", raising=False)
+
+
+@pytest.mark.parametrize("path", ["/", "/static/app.js", "/api/services"])
+def test_responses_carry_security_headers(client, path):
+    headers = client.get(path).headers
+    assert "frame-ancestors 'none'" in headers["content-security-policy"]
+    assert "script-src 'self' https:" in headers["content-security-policy"]
+    assert headers["x-frame-options"] == "DENY"
+    assert headers["x-content-type-options"] == "nosniff"
+    assert headers["referrer-policy"] == "strict-origin-when-cross-origin"
+    assert headers["cross-origin-opener-policy"] == "same-origin-allow-popups"
+
+
+def test_mcp_responses_carry_security_headers(client):
+    body = {"jsonrpc": "2.0", "id": 1, "method": "tools/list", "params": {}}
+    resp = client.post("/mcp", json=body, headers=AUTH)
+    assert resp.status_code == 200
+    assert resp.headers["x-frame-options"] == "DENY"
+
+
+@pytest.mark.parametrize("origin", ["https://evil.example", "null", APP_URL + ".evil.example"])
+def test_tool_calls_from_another_origin_are_refused(client, deployed, origin):
+    FakeGateway.calls.clear()
+    resp = client.post("/api/call", json=SEND_MESSAGE, headers={**AUTH, "origin": origin})
+    assert resp.status_code == 403
+    assert resp.headers["x-frame-options"] == "DENY"
+    assert FakeGateway.calls == []
+
+
+@pytest.mark.parametrize("origin", [None, APP_URL])
+def test_tool_calls_from_the_app_or_a_non_browser_client_run(client, deployed, origin):
+    FakeGateway.calls.clear()
+    headers = {**AUTH, **({"origin": origin} if origin else {})}
+    resp = client.post("/api/call", json=SEND_MESSAGE, headers=headers)
+    assert resp.status_code == 200, resp.text
+    assert FakeGateway.calls == [("system.ai.slack", "slack_send_message", {"text": "hi"})]
+
+
+@pytest.mark.parametrize("path", ["/mcp", "/mcp/", "/mcp/search", "/mcp/search/"])
+@pytest.mark.parametrize("method", ["GET", "POST"])
+def test_mcp_endpoints_refuse_another_origin(client, deployed, path, method):
+    FakeGateway.calls.clear()
+    body = {"jsonrpc": "2.0", "id": 1, "method": "tools/call", "params": SEND_MESSAGE}
+    resp = client.request(
+        method, path, json=body, headers={**AUTH, "origin": "https://evil.example"}
+    )
+    assert resp.status_code == 403
+    assert FakeGateway.calls == []
+
+
+def test_allowed_origins_extends_the_app_origin(client, deployed, monkeypatch):
+    monkeypatch.setenv("ALLOWED_ORIGINS", "https://portal.example.com")
+    headers = {**AUTH, "origin": "https://portal.example.com"}
+    assert client.post("/api/call", json=SEND_MESSAGE, headers=headers).status_code == 200
+
+
+def test_index_status_requires_a_user_token(client):
+    assert client.get("/api/index-status").status_code == 401
+    data = client.get("/api/index-status", headers=AUTH).json()
+    assert data["backend"] == "memory"
+
+
+def test_index_status_does_not_return_the_raw_lakebase_error(monkeypatch):
+    def unreachable(self):
+        raise psycopg.OperationalError("connection to lakebase-host.internal failed for role sp")
+
+    monkeypatch.setenv("PGHOST", "lakebase-host.internal")
+    monkeypatch.setenv("PGENDPOINT", "projects/p/branches/b/endpoints/e")
+    monkeypatch.setattr(tool_index, "_index", None)
+    monkeypatch.setattr(tool_index, "_index_error", None)
+    monkeypatch.setattr(tool_index.LakebaseIndex, "_connect", unreachable)
+    status = tool_index.status()
+    assert status["backend"] == "memory"
+    assert "Lakebase unavailable" in status["backend_error"]
+    assert "lakebase-host" not in status["backend_error"]
+
+
+# --------------------------------------------------------------------------- #
 # GatewayMcpClient against a mock transport
 # --------------------------------------------------------------------------- #
 
@@ -435,3 +525,104 @@ def test_search_falls_back_to_keywords_on_network_errors(fresh_index, monkeypatc
     monkeypatch.setattr(tool_index, "embed", FlakyEmbedder(failures=99))
     tool_index.sync([TOOL])
     assert tool_index.search("slack message", 3, [TOOL["name"]])[0][0] == TOOL["name"]
+
+
+# --------------------------------------------------------------------------- #
+# LakebaseIndex against a real Postgres with pgvector
+# --------------------------------------------------------------------------- #
+
+PG_DSN = os.environ.get("VIRTUAL_MCP_TEST_POSTGRES_DSN")
+TOOLS = [
+    {
+        "name": "github__search_pull_requests",
+        "alias": "github",
+        "description": "Search GitHub pull requests by query.",
+        "input_schema": {"type": "object"},
+    },
+    {
+        "name": "slack__slack_send_message",
+        "alias": "slack",
+        "description": "Send a message to a Slack channel.",
+        "input_schema": {"type": "object"},
+    },
+    {
+        "name": "gmail__gmail_search",
+        "alias": "gmail",
+        "description": "Search the user's Gmail inbox.",
+        "input_schema": {"type": "object"},
+    },
+]
+
+
+def _axis_vector(text: str) -> list[float]:
+    """A unit vector per topic, so vector ranking is predictable."""
+    axis = next((i for i, word in enumerate(["pull", "slack", "gmail"]) if word in text), 3)
+    return [1.0 if i == axis else 0.0 for i in range(tool_index.EMBEDDING_DIM)]
+
+
+@pytest.fixture
+def lakebase(monkeypatch):
+    if not PG_DSN:
+        pytest.skip("set VIRTUAL_MCP_TEST_POSTGRES_DSN to a Postgres with pgvector")
+    schema = f"virtual_mcp_test_{os.getpid()}"
+    connections = []
+
+    def connect(self):
+        conn = psycopg.connect(PG_DSN, autocommit=True)
+        connections.append(conn)
+        return conn
+
+    embedded = []
+
+    def embed(texts):
+        embedded.extend(texts)
+        return [_axis_vector(t.lower()) for t in texts]
+
+    monkeypatch.setenv("PGHOST", "localhost")
+    monkeypatch.setenv("PGENDPOINT", "projects/test/branches/main/endpoints/primary")
+    monkeypatch.setattr(tool_index, "INDEX_SCHEMA", schema)
+    monkeypatch.setattr(tool_index, "_index", None)
+    monkeypatch.setattr(tool_index, "_index_error", None)
+    monkeypatch.setattr(tool_index, "_embedding_retry_at", 0.0)
+    monkeypatch.setattr(tool_index.LakebaseIndex, "_connect", connect)
+    monkeypatch.setattr(tool_index, "embed", embed)
+    yield connections, embedded
+    with psycopg.connect(PG_DSN, autocommit=True) as conn:
+        conn.execute(
+            psycopg.sql.SQL("DROP SCHEMA {} CASCADE").format(psycopg.sql.Identifier(schema))
+        )
+
+
+def test_lakebase_index_syncs_and_ranks(lakebase):
+    _, embedded = lakebase
+    assert tool_index.sync(TOOLS) == {"embedded": 3, "total": 3}
+    status = tool_index.status()
+    assert (status["backend"], status["indexed"], status["backend_error"]) == ("lakebase", 3, None)
+    names = [t["name"] for t in TOOLS]
+    assert tool_index.search("send a slack message", 2, names)[0][0] == "slack__slack_send_message"
+    assert tool_index.search("find open pull requests", 2, names)[0][0] == (
+        "github__search_pull_requests"
+    )
+    # Keyword ranking alone still finds a tool when the query has no embedding.
+    tool_index._embedding_retry_at = float("inf")
+    assert tool_index.search("gmail inbox", 1, names)[0][0] == "gmail__gmail_search"
+    tool_index._embedding_retry_at = 0.0
+    # Re-syncing embeds only the tool whose description changed.
+    embedded.clear()
+    changed = [{**TOOLS[0], "description": "Search GitHub pull requests and reviews."}, *TOOLS[1:]]
+    assert tool_index.sync(changed) == {"embedded": 1, "total": 3}
+    assert len(embedded) == 1 and "reviews" in embedded[0]
+
+
+def test_lakebase_index_ranks_only_the_given_tools(lakebase):
+    tool_index.sync(TOOLS)
+    hits = tool_index.search("send a slack message", 5, ["gmail__gmail_search"])
+    assert {name for name, _ in hits} <= {"gmail__gmail_search"}
+
+
+def test_lakebase_index_reconnects_after_the_connection_drops(lakebase):
+    connections, _ = lakebase
+    tool_index.sync(TOOLS)
+    connections[-1].close()
+    assert tool_index.count() == 3
+    assert len(connections) == 2

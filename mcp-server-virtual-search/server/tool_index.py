@@ -350,8 +350,9 @@ def _get_index() -> LakebaseIndex | MemoryIndex:
                 _index = lakebase
                 return _index
             except (psycopg.Error, DatabricksError) as e:
-                _index_error = f"Lakebase unavailable, using an in-memory index: {e}"
-                log.error(_index_error)
+                log.error("Lakebase unavailable, using an in-memory index: %s", e)
+                # The raw error can name hosts and roles; it goes to the app logs only.
+                _index_error = "Lakebase unavailable, using an in-memory index. See the app logs."
         _index = MemoryIndex()
         return _index
 

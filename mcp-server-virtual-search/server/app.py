@@ -3,6 +3,9 @@
 - ``/mcp`` and ``/mcp/search``: the two MCP servers (streamable HTTP), see proxy.py.
 - ``/``: an explorer UI to sign in to each service, browse, search and try tools.
 - ``/api/*``: JSON endpoints behind the UI.
+
+Every response carries security headers, and state-changing requests plus every
+request to the MCP endpoints must come from this app's own origin (see security.py).
 """
 
 from __future__ import annotations
@@ -27,6 +30,7 @@ from .request_context import (
     running_in_databricks_apps,
     user_token,
 )
+from .security import SecurityMiddleware
 
 logging.basicConfig(level=logging.INFO)
 
@@ -62,7 +66,13 @@ async def _lifespan(_: FastAPI):
     volume_load.cancel()
 
 
-app = FastAPI(title="Virtual MCP Server", lifespan=_lifespan)
+app = FastAPI(
+    title="Virtual MCP Server",
+    lifespan=_lifespan,
+    # Swagger UI and ReDoc pages rely on inline scripts that the CSP blocks
+    docs_url=None,
+    redoc_url=None,
+)
 app.mount("/static", StaticFiles(directory=STATIC_DIR), name="static")
 
 
@@ -155,13 +165,24 @@ async def api_search(request: Request, q: str = Query(min_length=1), n: int | No
 
 
 @app.get("/api/index-status")
-async def api_index_status():
+async def api_index_status(request: Request):
+    token = _require_token(request)
+    if isinstance(token, JSONResponse):
+        return token
     return await asyncio.to_thread(tool_index.status)
 
 
 # The MCP endpoints bypass FastAPI routing: a Starlette Mount would 307-redirect
 # "/mcp" to "/mcp/" using the internal host (localhost:8000), which clients can't follow.
 _MCP_ROUTES = {"/mcp": _all_tools_manager, "/mcp/search": _search_manager}
+# Tool calls run with the signed-in user's token, so a page on another site must not be
+# able to trigger them. MCP clients send no Origin header and are unaffected; the MCP
+# spec requires servers to validate Origin on every connection.
+_ORIGIN_CHECKED_PATHS = {
+    *_MCP_ROUTES,
+    *(f"{path}/" for path in _MCP_ROUTES),
+    "/api/call",
+}
 _ACCEPT_JSON_AND_SSE = b"application/json, text/event-stream"
 _LOOPBACK_HOSTS = {"localhost", "127.0.0.1", "[::1]"}
 
@@ -175,8 +196,7 @@ def _is_loopback_host(scope) -> bool:
     return hostname in _LOOPBACK_HOSTS
 
 
-async def application(scope, receive, send):
-    """ASGI entrypoint."""
+async def _route(scope, receive, send):
     # Locally, a request without a forwarded token runs as the developer. Refuse
     # non-loopback Host headers so a DNS-rebinding web page can't use that.
     if (
@@ -202,3 +222,6 @@ async def application(scope, receive, send):
         + [(b"accept", _ACCEPT_JSON_AND_SSE)],
     }
     await manager.handle_request(scope, receive, send)
+
+
+application = SecurityMiddleware(_route, origin_checked_paths=_ORIGIN_CHECKED_PATHS)

@@ -130,6 +130,14 @@ https://<app-url>/mcp/search    # tool search
 
 If the embedding endpoint fails, tools are indexed and searched by keyword only.
 
+Search reuses each user's tool listing for up to 60 seconds. A service the user just signed out of can still show up in search results for that long; calling its tools fails as soon as the sign-in is gone.
+
+## Security
+
+- **Tool output is untrusted input.** The app passes each upstream tool's description and results to the agent as they are. Content from tools such as `web_search` or `slack_read_channel` can come from anyone, including text written to steer the agent. Treat it like any other untrusted input: limit which tools an agent can call (`include_tools`, `include_regex`), and review write tools such as `slack_send_message` before you expose them.
+- **Cross-site requests are refused.** `server/security.py` adds a Content-Security-Policy, `X-Frame-Options: DENY` and related headers to every response. It returns 403 for a `POST`, `PUT`, `PATCH` or `DELETE`, or any request to `/mcp`, `/mcp/search` or `/api/call`, whose `Origin` header isn't the app's own URL. MCP clients and scripts send no `Origin` header, so they're unaffected. To allow another origin, set `ALLOWED_ORIGINS` (comma-separated) in `app.yaml`.
+- **Every route needs the signed-in user's token**, except the explorer page and its static files.
+
 ## Running locally
 
 Locally, your Databricks CLI credentials stand in for the signed-in user, so the server listens on `localhost` only and refuses other Host headers. Without Lakebase environment variables, tool search uses the in-memory index.
@@ -149,6 +157,13 @@ The tests replace the AI Gateway with an in-memory fake, so they need no workspa
 uv run pytest
 ```
 
+The Lakebase index tests run only when `VIRTUAL_MCP_TEST_POSTGRES_DSN` points at a Postgres database with pgvector, for example a local one:
+
+```bash
+docker run -d --name pgvector -e POSTGRES_HOST_AUTH_METHOD=trust -p 127.0.0.1:5432:5432 pgvector/pgvector:pg16
+VIRTUAL_MCP_TEST_POSTGRES_DSN=postgresql://postgres@localhost:5432/postgres uv run pytest
+```
+
 ## Troubleshooting
 
 | Symptom | Fix |
@@ -159,6 +174,7 @@ uv run pytest
 | A service shows **needs sign-in** after signing in | Reload the page. The platform can take a few seconds to store the credential |
 | The explorer shows `Config: bundled default` | The volume has no `virtual_mcp_config.json`. Upload it, then restart the app |
 | The explorer shows `Config: error loading ...` and no services | The file is invalid or unreadable; the message says which. Fix it or the app's `READ_VOLUME` permission, then restart the app |
-| `/api/index-status` shows the `memory` backend | Read `backend_error`. Usually pgvector isn't installed; see [Enable pgvector](#2-enable-pgvector) |
+| `/api/index-status` shows the `memory` backend | The app logs say why, after `Lakebase unavailable`. Usually pgvector isn't installed; see [Enable pgvector](#2-enable-pgvector) |
+| A request from a browser page fails with `403 Forbidden` | The page's origin isn't the app's own. Add it to `ALLOWED_ORIGINS` if you trust it |
 
 Crashes and stack traces go to the app's logs at `https://<app-url>/logz`.

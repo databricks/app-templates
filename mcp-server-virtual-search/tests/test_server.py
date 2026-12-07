@@ -17,6 +17,7 @@ os.environ["VIRTUAL_MCP_CONFIG"] = json.dumps(
             },
             {"name": "system.ai.gmail"},
             {"name": "system.ai.broken"},
+            {"name": "system.ai.jira"},
         ]
     }
 )
@@ -30,7 +31,7 @@ from starlette.testclient import TestClient  # noqa: E402
 
 from server import app as app_module  # noqa: E402
 from server import config, proxy, tool_index  # noqa: E402
-from server.gateway import GatewayMcpClient, UpstreamError  # noqa: E402
+from server.gateway import Credential, GatewayMcpClient, UpstreamError  # noqa: E402
 
 TOKEN = "user-token"
 AUTH = {"x-forwarded-access-token": TOKEN}
@@ -49,6 +50,7 @@ UPSTREAM_TOOLS = {
 }
 NOT_SIGNED_IN = UpstreamError(-32042, "not signed in")
 UNREACHABLE = UpstreamError(-32000, "ConnectError: connection refused")
+UNAUTHORIZED = UpstreamError(-32006, "The MCP service request was rejected (HTTP 401).")
 
 
 class FakeGateway:
@@ -63,6 +65,8 @@ class FakeGateway:
     async def list_tools(self, service: str) -> list[dict]:
         if service == "system.ai.broken":
             raise UNREACHABLE
+        if service == "system.ai.jira":
+            raise UNAUTHORIZED
         if service not in UPSTREAM_TOOLS:
             raise NOT_SIGNED_IN
         return UPSTREAM_TOOLS[service]
@@ -174,6 +178,23 @@ def test_services_report_sign_in_state_and_selected_tools(client):
     assert by_alias["broken"]["state"] == "ERROR"
     assert "connection refused" in by_alias["broken"]["error"]
     assert data["login_url"] == "https://example.cloud.databricks.com/mcp-service-login"
+
+
+@pytest.mark.parametrize(
+    "credential, state",
+    [(Credential.NONE, "NEEDS_LOGIN"), (None, "ERROR"), (Credential.ACTIVE, "ERROR")],
+)
+def test_unauthorized_service_needs_sign_in_when_the_user_has_no_credential(
+    client, monkeypatch, credential, state
+):
+    async def jira_credential(token, service):
+        return credential if service == "system.ai.jira" else None
+
+    monkeypatch.setattr(app_module, "credential_state", jira_credential)
+    data = client.get("/api/services", headers=AUTH).json()
+    by_alias = {s["alias"]: s for s in data["services"]}
+    assert by_alias["jira"]["state"] == state
+    assert by_alias["broken"]["state"] == "ERROR"
 
 
 def test_mcp_lists_the_merged_tools(client):

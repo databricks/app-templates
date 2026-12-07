@@ -24,6 +24,7 @@ _MCP_PROTOCOL_VERSION = "2025-06-18"
 _CREDENTIALS_PATH = "/api/2.1/unity-catalog/mcp-services/{name}/user-credentials"
 # The AI Gateway's JSON-RPC error code for "you are not signed in to this MCP service".
 _NOT_SIGNED_IN = -32042
+_UNAUTHORIZED = -32006
 
 
 class UpstreamError(Exception):
@@ -37,6 +38,10 @@ class UpstreamError(Exception):
     @property
     def needs_login(self) -> bool:
         return self.code == _NOT_SIGNED_IN
+
+    @property
+    def unauthorized(self) -> bool:
+        return self.code == _UNAUTHORIZED
 
 
 def _parse_jsonrpc(resp: httpx.Response, rpc_id: str) -> dict:

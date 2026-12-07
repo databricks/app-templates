@@ -41,6 +41,7 @@ class ServiceListing:
     selection: config.ServiceSelection
     tools: list[types.Tool] = field(default_factory=list)
     needs_login: bool = False
+    unauthorized: bool = False
     error: str | None = None
 
     @property
@@ -56,6 +57,7 @@ async def _list_service(
         upstream_tools = await client.list_tools(selection.name)
     except UpstreamError as e:
         listing.needs_login = e.needs_login
+        listing.unauthorized = e.unauthorized
         listing.error = None if e.needs_login else e.message
         return listing
     for tool in upstream_tools:

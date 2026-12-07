@@ -23,7 +23,7 @@ from mcp.server.transport_security import TransportSecuritySettings
 from pydantic import BaseModel, Field
 
 from . import config, proxy, tool_index
-from .gateway import credential_state
+from .gateway import Credential, credential_state
 from .request_context import (
     databricks_host,
     public_app_url,
@@ -104,7 +104,9 @@ async def api_services(request: Request, name: str | None = None):
     )
     services = []
     for listing, credential in zip(listings, credentials, strict=True):
-        if listing.needs_login:
+        # For some services the gateway answers a user who never signed in with a plain
+        # UNAUTHORIZED instead of its sign-in error; Unity Catalog then reports no credential.
+        if listing.needs_login or (listing.unauthorized and credential == Credential.NONE):
             state = "NEEDS_LOGIN"
         elif listing.error:
             state = "ERROR"

@@ -188,4 +188,4 @@ has no proxy to supply.
 - Numbers beyond about 15 significant digits are rounded by JavaScript, so the form shows
   the rounded value and `approved_response` stores it, even when the reviewer leaves the field
   alone. `INPUT_TABLE` keeps the exact value. Extract long identifiers as strings.
-- Pinned to AppKit 0.98.0, matching the other AppKit templates.
+- Pinned to AppKit 0.107.4, matching the other AppKit templates.

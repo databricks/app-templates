@@ -1,6 +1,6 @@
 -c constraints.txt
-gradio==6.31.0
-mlflow>=3.17.2
+gradio~=6.33.0
+mlflow>=3.18.0
 databricks-sdk
 fastapi
 uvicorn

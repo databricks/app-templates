@@ -3,6 +3,6 @@ databricks-sdk~=0.157.0
 databricks-sql-connector[pyarrow]~=4.10.0
 shiny~=1.8.0
 matplotlib~=3.11.2
-numpy~=1.26.4
+numpy>=2.0  # pyarrow (connector 4.x arrow support) needs NumPy 2
 websockets~=13.1
 pandas~=2.3.3

@@ -30,6 +30,11 @@
     "test:with-db": "PLAYWRIGHT=True TEST_MODE=with-db npx playwright test",
     "test:ephemeral": "PLAYWRIGHT=True TEST_MODE=ephemeral npx playwright test"
   },
+  "overrides": {
+    "@tailwindcss/typography": {
+      "postcss-selector-parser": "6.1.5"
+    }
+  },
   "dependencies": {
     "dotenv": "17.4.2",
     "drizzle-kit": "0.31.11",

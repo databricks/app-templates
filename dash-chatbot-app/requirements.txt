@@ -1,6 +1,6 @@
 -c constraints.txt
-dash~=2.18.2
-dash-bootstrap-components~=1.7.1
+dash~=4.5.2
+dash-bootstrap-components~=2.0.4
 mlflow>=3.17.2
 python-dotenv~=1.2.4
 databricks-sdk~=0.157.0

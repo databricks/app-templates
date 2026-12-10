@@ -21,7 +21,9 @@ def add(request):
         form.save()
         messages.success(request, "Todo added successfully!")
     else:
-        messages.error(request, "Please enter a task.")
+        for errors in form.errors.values():
+            for error in errors:
+                messages.error(request, error)
     return redirect("todos:index")
 
 

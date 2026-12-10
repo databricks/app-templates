@@ -32,34 +32,29 @@ if not SECRET_KEY.strip():
 ALLOWED_HOSTS = ["*"]
 
 
-# CSRF: Required for POST requests over HTTPS (Django 4.0+).
-#
-# Browsers send Origin/Referer for the app's *public* URL on *.databricksapps.com,
-# not the workspace host in DATABRICKS_HOST (e.g. adb-....azuredatabricks.net).
-# Wildcard entries match subdomains per Django's CSRF docs.
-# Optional: set DJANGO_CSRF_TRUSTED_ORIGINS="https://a.com,https://b.com" for extras.
 def _csrf_trusted_origins():
+    """Trust the app's public URL and explicitly configured additional origins."""
+    configured = [os.environ.get("DATABRICKS_APP_URL", "")]
+    configured.extend(os.environ.get("DJANGO_CSRF_TRUSTED_ORIGINS", "").split(","))
     origins = []
-    raw = os.environ.get("DATABRICKS_HOST", "").strip().rstrip("/")
-    if raw:
-        if not raw.startswith(("http://", "https://")):
-            raw = f"https://{raw}"
-        origins.append(raw)
-    extra = os.environ.get("DJANGO_CSRF_TRUSTED_ORIGINS", "")
-    for part in extra.split(","):
-        part = part.strip().rstrip("/")
-        if part and part not in origins:
-            origins.append(part)
-    for pattern in (
-        "https://*.databricksapps.com",
-        "https://*.cloud.databricksapps.com",
-    ):
-        if pattern not in origins:
-            origins.append(pattern)
+    for value in configured:
+        origin = value.strip().rstrip("/")
+        if "*" in origin:
+            raise ImproperlyConfigured(
+                "CSRF trusted origins must be exact URLs without wildcards."
+            )
+        if origin and origin not in origins:
+            origins.append(origin)
     return origins
 
 
 CSRF_TRUSTED_ORIGINS = _csrf_trusted_origins()
+
+SECURE_PROXY_SSL_HEADER = (
+    ("HTTP_X_FORWARDED_PROTO", "https")
+    if os.environ.get("DATABRICKS_APP_URL", "").strip()
+    else None
+)
 
 SESSION_COOKIE_SECURE = not DEBUG
 CSRF_COOKIE_SECURE = not DEBUG

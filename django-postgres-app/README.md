@@ -11,6 +11,7 @@ entrypoint.sh             # Startup script: collectstatic, ensure_schema, migrat
 config/settings.py        # Django settings (database, CSRF, static files)
 config/auth.py            # Databricks Apps user authentication (X-Forwarded-Email)
 config/test_auth.py       # Tests for the authentication logic
+config/test_csrf.py       # Tests for exact CSRF origins and token enforcement
 config/test_schema.py     # Tests that search_path and ensure_schema use the same quoted schema
 config/test_security_settings.py  # Tests for production and development signing keys
 config/test_settings.py   # Test settings: in-memory SQLite instead of Lakebase
@@ -23,6 +24,14 @@ todos/                    # Sample Django app (CRUD todo list)
 `DEBUG` defaults to `false`. When it is off, the app refuses to start unless `SECRET_KEY` is set to a nonblank value. An insecure fallback is available only with `DEBUG=true` for local development.
 
 For deployment, `app.yaml` reads `SECRET_KEY` from a secret resource named `django-secret-key`. Create a unique random key for each app as described below. Never put the secret value in source code, `app.yaml`, or bundle variables, and keep it stable across restarts and deployments so existing signed sessions remain valid.
+
+## CSRF origins and proxy HTTPS
+
+The app trusts its own public URL from `DATABRICKS_APP_URL` for CSRF checks. It does not automatically trust the workspace host (`DATABRICKS_HOST`) or other Databricks apps. If you need additional trusted origins, set `DJANGO_CSRF_TRUSTED_ORIGINS` to a comma-separated list of exact URLs, such as `https://custom.example.com`. Wildcards are rejected. Local HTTP development works through Django's same-origin checks without extra trusted origins. A valid CSRF token is still required for form submissions.
+
+When `DATABRICKS_APP_URL` is set, `SECURE_PROXY_SSL_HEADER` is `("HTTP_X_FORWARDED_PROTO", "https")`, so Django recognizes HTTPS requests forwarded by the Apps proxy. The proxy must set this header itself and overwrite client-supplied values. Direct local runs without `DATABRICKS_APP_URL` leave proxy-header trust disabled.
+
+If you use this template behind a different proxy, verify its header handling before enabling proxy trust; see [Django's proxy SSL guidance](https://docs.djangoproject.com/en/5.2/ref/settings/#secure-proxy-ssl-header). Do not enable `SECURE_SSL_REDIRECT` before verifying HTTPS detection, or it may cause redirect loops.
 
 ## Deploy to Databricks
 

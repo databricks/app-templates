@@ -1,6 +1,13 @@
 bundle:
   name: django-on-databricks-apps
 
+variables:
+  secret_scope:
+    description: Existing Databricks secret scope containing the Django signing key.
+  secret_key:
+    description: Name of the secret within secret_scope, not the secret value.
+    default: django-secret-key
+
 resources:
   postgres_projects:
     django:
@@ -19,6 +26,11 @@ resources:
       source_code_path: .
       description: Django app with Lakebase Autoscaling
       resources:
+        - name: django-secret-key
+          secret:
+            scope: ${var.secret_scope}
+            key: ${var.secret_key}
+            permission: READ
         - name: postgres
           postgres:
             branch: ${resources.postgres_branches.development.name}

@@ -1,4 +1,6 @@
 command: ["bash", "entrypoint.sh"]
 env:
+  - name: SECRET_KEY
+    valueFrom: django-secret-key
   - name: PGENDPOINT
     valueFrom: postgres

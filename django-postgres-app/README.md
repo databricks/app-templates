@@ -12,6 +12,7 @@ config/settings.py        # Django settings (database, CSRF, static files)
 config/auth.py            # Databricks Apps user authentication (X-Forwarded-Email)
 config/test_auth.py       # Tests for the authentication logic
 config/test_schema.py     # Tests that search_path and ensure_schema use the same quoted schema
+config/test_security_settings.py  # Tests for production and development signing keys
 config/test_settings.py   # Test settings: in-memory SQLite instead of Lakebase
 lakebase/base.py          # Custom DB backend: injects OAuth tokens via Databricks SDK
 todos/                    # Sample Django app (CRUD todo list)
@@ -19,11 +20,13 @@ todos/                    # Sample Django app (CRUD todo list)
 
 ## Note on SECRET_KEY
 
-The template ships with an insecure fallback `SECRET_KEY` for local development. Set a real key via the `SECRET_KEY` environment variable before deploying to production.
+`DEBUG` defaults to `false`. When it is off, the app refuses to start unless `SECRET_KEY` is set to a nonblank value. An insecure fallback is available only with `DEBUG=true` for local development.
+
+For deployment, `app.yaml` reads `SECRET_KEY` from a secret resource named `django-secret-key`. Create a unique random key for each app as described below. Never put the secret value in source code, `app.yaml`, or bundle variables, and keep it stable across restarts and deployments so existing signed sessions remain valid.
 
 ## Deploy to Databricks
 
-> **This bundle creates its own Lakebase database.** Unlike the other `*-postgres-app` templates, which bind an existing database, `databricks bundle deploy` creates a new Lakebase Autoscaling project (`django`) with a `development` branch; step 3 below adds the `django_app` database to it. Keep in mind:
+> **This bundle creates its own Lakebase database.** Unlike the other `*-postgres-app` templates, which bind an existing database, `databricks bundle deploy` creates a new Lakebase Autoscaling project (`django`) with a `development` branch; step 4 below adds the `django_app` database to it. Keep in mind:
 >
 > - The project ID `django` must be unique in the workspace. Change `project_id` in `databricks.yml` if it is already taken.
 > - `databricks bundle destroy` deletes the project, including all of its data.
@@ -35,7 +38,27 @@ The template ships with an insecure fallback `SECRET_KEY` for local development.
 databricks auth login -p <PROFILE>
 ```
 
-### 2. Deploy the bundle
+### 2. Create the signing-key secret
+
+Create a dedicated secret scope and generate a random signing key directly into it:
+
+```console
+databricks secrets create-scope django-postgres-app --profile <PROFILE>
+python -c 'import secrets; print(secrets.token_urlsafe(64))' \
+  | databricks secrets put-secret django-postgres-app django-secret-key --profile <PROFILE>
+```
+
+Do this once per app, not on every deployment. If you already have a signing-key secret, reuse it instead. Secret permissions apply to the entire scope, so use a dedicated scope containing only this app's secrets. The bundle grants the app's service principal `READ` access.
+
+Tell the bundle which scope to use in the shell where you run the bundle commands:
+
+```console
+export BUNDLE_VAR_secret_scope=django-postgres-app
+```
+
+The secret's **name** defaults to `django-secret-key`. To use another name, also set `BUNDLE_VAR_secret_key`. These variables contain identifiers, never the secret value. The bundle does not create or overwrite the secret itself.
+
+### 3. Deploy the bundle
 
 ```console
 databricks bundle deploy -p <PROFILE> -t dev
@@ -43,7 +66,7 @@ databricks bundle deploy -p <PROFILE> -t dev
 
 This will fail on the first run because the Lakebase database does not exist yet.
 
-### 3. Create the Lakebase database
+### 4. Create the Lakebase database
 
 DABs do not yet support `postgres_databases` as a resource type. Create it via the API instead.
 
@@ -62,13 +85,13 @@ databricks api post \
   --json '{"spec": {"postgres_database": "django_app", "role": "<ROLE NAME>"}}'
 ```
 
-### 4. Deploy again
+### 5. Deploy again
 
 ```console
 databricks bundle deploy -p <PROFILE> -t dev
 ```
 
-### 5. Start the app
+### 6. Start the app
 
 ```console
 databricks bundle run django_app -p <PROFILE> -t dev
@@ -78,17 +101,18 @@ databricks bundle run django_app -p <PROFILE> -t dev
 
 Instead of syncing files to a workspace folder, you can deploy directly from a Git repository. The app reads code from a Git reference (branch, tag, or commit) each time you deploy. See the [Databricks docs](https://docs.databricks.com/aws/en/dev-tools/databricks-apps/deploy) for full details.
 
-### 1. Create the app, configure the Git repository, and attach the database
+### 1. Create the app, configure the Git repository, and attach the resources
 
-The app needs a Lakebase database resource named `postgres`: `app.yaml` reads `PGENDPOINT` from it (`valueFrom: postgres`). A Git-backed app does not get the resources declared in `databricks.yml`, so attach the database yourself.
+The app needs a Lakebase database resource named `postgres` and a secret resource named `django-secret-key`: `app.yaml` reads `PGENDPOINT` and `SECRET_KEY` from them. A Git-backed app does not get the resources declared in `databricks.yml`, so attach both resources yourself. First create the signing-key secret as described in step 2 of *Deploy to Databricks*.
 
 In the Databricks UI:
 
 1. Go to **Compute → Apps** and click **Create app**.
 2. In the **Configure Git repository** step, enter your repository URL (e.g. `https://github.com/org/repo`) and select the Git provider.
 3. Add a **Database** resource with the resource key `postgres` and the permission **Can connect and create**, pointing at your Lakebase branch and database.
-4. For private repositories, click **Configure Git credential** on the app details page to give the app's service principal access. Public repositories do not require a credential.
-5. Click **Create app**.
+4. Add a **Secret** resource with the resource key `django-secret-key`, select your signing-key scope and secret, and grant **Can read** access.
+5. For private repositories, click **Configure Git credential** on the app details page to give the app's service principal access. Public repositories do not require a credential.
+6. Click **Create app**.
 
 Or with the CLI:
 
@@ -103,11 +127,17 @@ databricks apps create-update my-app-name --profile <PROFILE> --json '{
   "app": {"resources": [{"name": "postgres", "postgres": {
     "branch": "projects/<PROJECT_ID>/branches/<BRANCH_ID>",
     "database": "projects/<PROJECT_ID>/branches/<BRANCH_ID>/databases/<DATABASE_ID>",
-    "permission": "CAN_CONNECT_AND_CREATE"}}]}
+    "permission": "CAN_CONNECT_AND_CREATE"}},
+    {"name": "django-secret-key", "secret": {
+      "scope": "django-postgres-app",
+      "key": "django-secret-key",
+      "permission": "READ"}}]}
 }'
 ```
 
 `update_mask: resources` replaces the app's whole resource list, so include any other resources the app already has.
+
+When creating an app from this template in the Databricks UI, `manifest.yaml` prompts for both the database and signing-key secret resources. Use the same resource keys as above.
 
 ### 2. Deploy from Git
 
@@ -179,4 +209,4 @@ With the virtual environment from *Run locally* activated:
 python manage.py test
 ```
 
-Tests run against an in-memory SQLite database (`config/test_settings.py`), so they need no Lakebase connection or environment variables.
+Tests run against an in-memory SQLite database with a test-only signing key (`config/test_settings.py`), so they need no Lakebase connection, secret resource, or environment variables.

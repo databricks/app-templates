@@ -3,6 +3,10 @@ name: "Django Lakebase Autoscaling app"
 description: "A Django todo application which stores tasks in an autoscaling postgres database hosted on Databricks."
 
 resource_specs:
+  - name: "django-secret-key"
+    description: "The Django signing key stored in a dedicated secret scope."
+    secret_spec:
+      permission: "READ"
   - name: "postgres"
     description: "The database the app uses to store and retrieve todo tasks."
     postgres_spec:

@@ -25,6 +25,21 @@ todos/                    # Sample Django app (CRUD todo list)
 
 For deployment, `app.yaml` reads `SECRET_KEY` from a secret resource named `django-secret-key`. Create a unique random key for each app as described below. Never put the secret value in source code, `app.yaml`, or bundle variables, and keep it stable across restarts and deployments so existing signed sessions remain valid.
 
+## Admin access and superusers
+
+**Explicitly set `DJANGO_SUPERUSERS` before the app first accepts users in a deployed environment.** Use a nonempty, comma-separated list of trusted Databricks user email addresses. Add an entry like this to the existing `env` list in `app.yaml`, keeping the `SECRET_KEY` and `PGENDPOINT` entries:
+
+```yaml
+  - name: DJANGO_SUPERUSERS
+    value: "admin@example.com,other.admin@example.com"
+```
+
+Email matching is case-insensitive, and surrounding whitespace is ignored. When Django creates a user on their first authenticated visit, listed users receive both staff and superuser access to `/admin/`; other users remain regular users, even if no superuser exists yet. The variable controls Django permissions, not access to the Databricks app itself.
+
+If `DJANGO_SUPERUSERS` is unset or blank, a newly created user becomes a superuser whenever no superuser exists. This is typically the first authenticated visitor. The check is not atomic: concurrent first visits can grant superuser access to multiple users. Do not rely on this first-visitor bootstrap for deployed apps; configure the explicit list instead.
+
+These permissions are assigned only when a Django user is first created. Changing `DJANGO_SUPERUSERS` later does not promote or demote existing users. Review and update existing users through the Django admin or a Django management shell, including any users granted superuser access by the bootstrap rule.
+
 ## CSRF origins and proxy HTTPS
 
 The app trusts its own public URL from `DATABRICKS_APP_URL` for CSRF checks. It does not automatically trust the workspace host (`DATABRICKS_HOST`) or other Databricks apps. If you need additional trusted origins, set `DJANGO_CSRF_TRUSTED_ORIGINS` to a comma-separated list of exact URLs, such as `https://custom.example.com`. Wildcards are rejected. Local HTTP development works through Django's same-origin checks without extra trusted origins. A valid CSRF token is still required for form submissions.
@@ -220,7 +235,7 @@ PATH=".venv/bin:$PATH" databricks apps run-local -p <PROFILE> \
   --env DJANGO_DEV_EMAIL=<YOUR EMAIL>
 ```
 
-`DJANGO_DEV_EMAIL` enables admin access during local development since the `X-Forwarded-Email` header is not present outside Databricks Apps. The authentication middleware falls back to this variable only when `DEBUG` is enabled and the header is missing; in a deployed app (`DEBUG` off) it is ignored.
+`DJANGO_DEV_EMAIL` supplies the local user's identity since the `X-Forwarded-Email` header is not present outside Databricks Apps. The authentication middleware falls back to this variable only when `DEBUG` is enabled and the header is missing; in a deployed app (`DEBUG` off) it is ignored. The superuser rules above still apply: if you set `DJANGO_SUPERUSERS`, include the development email when that user should have admin access. Existing users' permissions are not changed by these variables.
 
 ## Run tests
 

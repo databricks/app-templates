@@ -25,10 +25,10 @@ if not SECRET_KEY.strip():
         )
     SECRET_KEY = "django-insecure-local-development-only"
 
-# Databricks Apps run behind a reverse proxy and aren't directly exposed to the
-# public internet, so we accept all hosts at the Django layer. If you deploy this
-# outside Databricks Apps, replace # \"*\" with your real domain(s) to re‑enable
-# Django’s Host header protection.
+# This template accepts all hosts at the Django layer when running behind the
+# Databricks Apps reverse proxy. For deployments outside Databricks Apps,
+# replace "*" with your allowed hostnames to enable Django's Host header
+# validation.
 ALLOWED_HOSTS = ["*"]
 
 

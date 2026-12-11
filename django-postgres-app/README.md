@@ -12,7 +12,7 @@ config/settings.py        # Django settings (database, CSRF, static files)
 config/auth.py            # Databricks Apps user authentication (X-Forwarded-Email)
 config/test_auth.py       # Tests for the authentication logic
 config/test_csrf.py       # Tests for exact CSRF origins and token enforcement
-config/test_schema.py     # Tests that search_path and ensure_schema use the same quoted schema
+config/test_schema.py     # Tests for bounded schema names and consistent search_path quoting
 config/test_security_settings.py  # Tests for production and development signing keys
 config/test_settings.py   # Test settings: in-memory SQLite instead of Lakebase
 lakebase/base.py          # Custom DB backend: injects OAuth tokens via Databricks SDK
@@ -38,6 +38,12 @@ If you use this template behind a different proxy, verify its header handling be
 `config/security.py` adds an enforced `Content-Security-Policy` header to app and admin responses. Resources and scripts are restricted to the app's own origin; inline JavaScript and `eval()` are not allowed. The policy also blocks plugins, cross-origin form submissions, and framing by other pages.
 
 Inline CSS is allowed by `style-src 'self' 'unsafe-inline'` because the todo page and Django admin use it. This exception applies only to styles, not scripts. If you add external resources or customize the admin, update the policy deliberately rather than allowing arbitrary origins or inline scripts.
+
+## Database schema names
+
+This template uses `{PGAPPNAME}_schema_{PGUSER}`, with hyphens removed from `PGUSER`. Names of at most 63 UTF-8 bytes stay unchanged. Longer names use a UTF-8-safe prefix followed by `_` and a 16-character SHA-256 suffix derived from the complete name, avoiding PostgreSQL's implicit truncation.
+
+**Upgrading an existing deployment:** if its generated name exceeded 63 bytes, the new hashed name differs from the old truncated schema name. Before restarting with this change, back up and audit the old schema, then explicitly migrate the appropriate data to the new schema. Do not blindly rename or reuse the old schema: it may have been shared by identities whose names collided. The app does not automatically fall back to it, rename it, or migrate its data. Existing deployments with names of at most 63 bytes need no schema migration.
 
 ## Deploy to Databricks
 

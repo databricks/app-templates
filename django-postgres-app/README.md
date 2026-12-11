@@ -33,6 +33,12 @@ When `DATABRICKS_APP_URL` is set, `SECURE_PROXY_SSL_HEADER` is `("HTTP_X_FORWARD
 
 If you use this template behind a different proxy, verify its header handling before enabling proxy trust; see [Django's proxy SSL guidance](https://docs.djangoproject.com/en/5.2/ref/settings/#secure-proxy-ssl-header). Do not enable `SECURE_SSL_REDIRECT` before verifying HTTPS detection, or it may cause redirect loops.
 
+## Content Security Policy
+
+`config/security.py` adds an enforced `Content-Security-Policy` header to app and admin responses. Resources and scripts are restricted to the app's own origin; inline JavaScript and `eval()` are not allowed. The policy also blocks plugins, cross-origin form submissions, and framing by other pages.
+
+Inline CSS is allowed by `style-src 'self' 'unsafe-inline'` because the todo page and Django admin use it. This exception applies only to styles, not scripts. If you add external resources or customize the admin, update the policy deliberately rather than allowing arbitrary origins or inline scripts.
+
 ## Deploy to Databricks
 
 > **This bundle creates its own Lakebase database.** Unlike the other `*-postgres-app` templates, which bind an existing database, `databricks bundle deploy` creates a new Lakebase Autoscaling project (`django`) with a `development` branch; step 4 below adds the `django_app` database to it. Keep in mind:

@@ -12,6 +12,7 @@ config/settings.py        # Django settings (database, CSRF, static files)
 config/auth.py            # Databricks Apps user authentication (X-Forwarded-Email)
 config/test_auth.py       # Tests for the authentication logic
 config/test_csrf.py       # Tests for exact CSRF origins and token enforcement
+config/test_https.py      # Tests for HTTPS redirects, HSTS, and debug-mode HTTP
 config/test_schema.py     # Tests for bounded schema names and consistent search_path quoting
 config/test_security_settings.py  # Tests for production and development signing keys
 config/test_settings.py   # Test settings: in-memory SQLite instead of Lakebase
@@ -40,13 +41,19 @@ If `DJANGO_SUPERUSERS` is unset or blank, a newly created user becomes a superus
 
 These permissions are assigned only when a Django user is first created. Changing `DJANGO_SUPERUSERS` later does not promote or demote existing users. Review and update existing users through the Django admin or a Django management shell, including any users granted superuser access by the bootstrap rule.
 
-## CSRF origins and proxy HTTPS
+## CSRF origins and HTTPS security
 
 The app trusts its own public URL from `DATABRICKS_APP_URL` for CSRF checks. It does not automatically trust the workspace host (`DATABRICKS_HOST`) or other Databricks apps. If you need additional trusted origins, set `DJANGO_CSRF_TRUSTED_ORIGINS` to a comma-separated list of exact URLs, such as `https://custom.example.com`. Wildcards are rejected. Local HTTP development works through Django's same-origin checks without extra trusted origins. A valid CSRF token is still required for form submissions.
 
 When `DATABRICKS_APP_URL` is set, `SECURE_PROXY_SSL_HEADER` is `("HTTP_X_FORWARDED_PROTO", "https")`, so Django recognizes HTTPS requests forwarded by the Apps proxy. The proxy must set this header itself and overwrite client-supplied values. Direct local runs without `DATABRICKS_APP_URL` leave proxy-header trust disabled.
 
-If you use this template behind a different proxy, verify its header handling before enabling proxy trust; see [Django's proxy SSL guidance](https://docs.djangoproject.com/en/5.2/ref/settings/#secure-proxy-ssl-header). Do not enable `SECURE_SSL_REDIRECT` before verifying HTTPS detection, or it may cause redirect loops.
+With `DEBUG=false` (the default), `SECURE_SSL_REDIRECT` redirects HTTP requests to HTTPS, and HTTPS responses include `Strict-Transport-Security: max-age=3600`. The initial HSTS policy lasts one hour and applies only to the app's hostname: `SECURE_HSTS_INCLUDE_SUBDOMAINS` and `SECURE_HSTS_PRELOAD` are both disabled. `DEBUG=true` disables HTTPS redirects and HSTS for local development.
+
+With these production settings, `python manage.py check --deploy` no longer reports `security.W004` (HSTS disabled) or `security.W008` (HTTPS redirects disabled). It still reports `security.W005` and `security.W021` for the deliberately disabled subdomain and preload options; these warnings are not silenced. Do not enable either option just to remove the warning: first verify HTTPS support for all affected subdomains and understand the longer-lived commitment of browser preloading.
+
+Before increasing `SECURE_HSTS_SECONDS` in `config/settings.py`, verify that the deployed app and admin pages work over HTTPS without redirect loops, and inspect the externally visible HSTS header. Browsers retain HSTS for its advertised lifetime, even if you subsequently disable it in Django; see [Django's HSTS guidance](https://docs.djangoproject.com/en/5.2/ref/middleware/#http-strict-transport-security).
+
+If you deploy outside Databricks Apps, provide HTTPS and, when using a reverse proxy, verify its header handling and configure `SECURE_PROXY_SSL_HEADER` for that trusted proxy; see [Django's proxy SSL guidance](https://docs.djangoproject.com/en/5.2/ref/settings/#secure-proxy-ssl-header). HTTPS redirects are enabled by default in production, so incorrect HTTPS detection can cause redirect loops. Do not enable `DEBUG` to work around a production proxy configuration problem.
 
 ## Content Security Policy
 
@@ -251,4 +258,4 @@ With the virtual environment from *Run locally* activated:
 python manage.py test
 ```
 
-Tests run against an in-memory SQLite database with a test-only signing key (`config/test_settings.py`), so they need no Lakebase connection, secret resource, or environment variables.
+Tests run against an in-memory SQLite database with a test-only signing key (`config/test_settings.py`), so they need no Lakebase connection, secret resource, or environment variables. HTTPS redirects are disabled for ordinary test-client requests; the dedicated HTTPS tests load production settings and exercise Django's security middleware explicitly.

@@ -45,7 +45,7 @@ def _get_workspace_client():
 
 
 def _get_token(endpoint):
-    """Return a cached OAuth token, refreshing only when near expiry."""
+    """Return an OAuth token, caching it only when its expiry is known."""
     global _cached_token, _token_expires_at
     if (
         _cached_token
@@ -64,6 +64,8 @@ def _get_token(endpoint):
         credential = _get_workspace_client().postgres.generate_database_credential(
             endpoint=endpoint
         )
+        if credential.expire_time is None:
+            return credential.token
         _cached_token = credential.token
         # expire_time is a protobuf Timestamp; .seconds is Unix epoch seconds.
         _token_expires_at = float(credential.expire_time.seconds)

@@ -237,6 +237,12 @@ PATH=".venv/bin:$PATH" databricks apps run-local -p <PROFILE> \
 
 `DJANGO_DEV_EMAIL` supplies the local user's identity since the `X-Forwarded-Email` header is not present outside Databricks Apps. The authentication middleware falls back to this variable only when `DEBUG` is enabled and the header is missing; in a deployed app (`DEBUG` off) it is ignored. The superuser rules above still apply: if you set `DJANGO_SUPERUSERS`, include the development email when that user should have admin access. Existing users' permissions are not changed by these variables.
 
+## Gunicorn concurrency
+
+`entrypoint.sh` starts Gunicorn with two `gthread` worker processes and four request threads per worker by default. To tune concurrency, add `WEB_CONCURRENCY` (worker processes) and/or `GUNICORN_THREADS` (threads per worker) to the existing `env` list in `app.yaml`, using positive integer values. Treat the defaults as a starting point and size them for the app's memory and database connection limits; each request thread can open its own database connection.
+
+Static collection, schema creation, and migrations still run once per entrypoint invocation, before Gunicorn starts its workers. Increasing the worker count does not run these startup commands in each worker.
+
 ## Run tests
 
 With the virtual environment from *Run locally* activated:

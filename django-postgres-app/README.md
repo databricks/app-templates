@@ -111,7 +111,7 @@ This will fail on the first run because the Lakebase database does not exist yet
 
 ### 4. Create the Lakebase database
 
-DABs do not yet support `postgres_databases` as a resource type. Create it via the API instead.
+The bundle resource type `postgres_databases` is in Public Beta. This template conservatively keeps database creation as a manual API step rather than adopting the beta resource.
 
 1. Look up the role for your branch:
 

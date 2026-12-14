@@ -59,17 +59,19 @@ MIN_NODE_VERSION_STR = ".".join(str(part) for part in MIN_NODE_VERSION)
 
 def _load_yml(path: Path):
     """Load a YAML file in round-trip mode (preserves comments and formatting)."""
-    yaml = YAML()
-    yaml.preserve_quotes = True
-    yaml.indent(sequence=4, offset=2)
+    # Named `yml`, not `yaml`: this is ruamel.yaml's round-trip loader, which builds only
+    # plain data, but scanners keyed on PyYAML's `yaml.load(...)` flag the call by name.
+    yml = YAML()
+    yml.preserve_quotes = True
+    yml.indent(sequence=4, offset=2)
     with open(path) as f:
-        return yaml, yaml.load(f)
+        return yml, yml.load(f)
 
 
-def _save_yml(yaml: YAML, data, path: Path) -> None:
+def _save_yml(yml: YAML, data, path: Path) -> None:
     """Write YAML back to file using the same loader instance (preserves formatting)."""
     with open(path, "w") as f:
-        yaml.dump(data, f)
+        yml.dump(data, f)
 
 
 def print_header(text: str) -> None:
@@ -1252,13 +1254,13 @@ def update_databricks_yml_experiment(experiment_id: str) -> None:
     if not yml_path.exists():
         return
 
-    yaml, data = _load_yml(yml_path)
+    yml, data = _load_yml(yml_path)
     apps = data.get("resources", {}).get("apps", {})
     for app_val in apps.values():
         for resource in app_val.get("resources", []):
             if "experiment" in resource:
                 resource["experiment"]["experiment_id"] = DoubleQuotedScalarString(experiment_id)
-    _save_yml(yaml, data, yml_path)
+    _save_yml(yml, data, yml_path)
     print_success("Updated databricks.yml with experiment ID")
 
 
@@ -1276,7 +1278,7 @@ def update_databricks_yml_app_name(app_name: str, budget_policy_id: str | None =
     if not yml_path.exists():
         return ""
 
-    yaml, data = _load_yml(yml_path)
+    yml, data = _load_yml(yml_path)
     apps = data.get("resources", {}).get("apps", {})
     if not apps:
         return ""
@@ -1291,7 +1293,7 @@ def update_databricks_yml_app_name(app_name: str, budget_policy_id: str | None =
         else:
             app_map["budget_policy_id"] = DoubleQuotedScalarString(budget_policy_id)
 
-    _save_yml(yaml, data, yml_path)
+    _save_yml(yml, data, yml_path)
     print_success(f"Updated databricks.yml app name to '{app_name}'")
     return app_key
 

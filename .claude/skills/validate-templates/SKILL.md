@@ -37,7 +37,8 @@ See `.scripts/agent-integration-tests/AGENTS.md` for module-level detail.
    with these resource KEYS bound and granted to its service principal — the keys
    must match what templates reference via `valueFrom`:
    `serving-endpoint`, `sql-warehouse`, `postgres` (Lakebase Autoscaling),
-   `database` (Lakebase Provisioned), `genie-space`, `uc-volume`, `experiment`.
+   `database` (Lakebase Provisioned), `genie-space`, `uc-volume`, `experiment`,
+   `django-secret-key` (secret, Can read; any random value — Django's signing key).
 3. **SSO storageState** for the deploy/browser and `--target deployed` runs —
    deployed apps sit behind SSO, which can't be scripted headlessly. Create/refresh
    it (one-time human login; expires ~daily):

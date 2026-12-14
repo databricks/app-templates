@@ -22,7 +22,8 @@
 #           entry with no `expect` is skipped (not yet wired / missing a binding).
 #
 # The shared app must have these resource KEYS bound (see AGENTS.md):
-#   serving-endpoint, sql-warehouse, postgres, genie-space, uc-volume, experiment
+#   serving-endpoint, sql-warehouse, postgres, genie-space, uc-volume, experiment,
+#   django-secret-key (a secret resource with READ; any random value)
 # and be CREATED with --forward-user-access-token + the OBO user_api_scopes above.
 profile: dogfood
 shared_app_name: template-e2e-test

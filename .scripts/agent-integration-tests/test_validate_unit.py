@@ -563,6 +563,11 @@ def test_evaluate_scan_modes():
     # warnings only: listed, but pass
     ok, summary = evaluate_scan("FINDINGS", [warn], "enforce")
     assert ok and "r.warn at b.py:7" in summary
+    # FINDINGS whose findings couldn't be read may hide an ERROR: fail enforce and strict
+    for mode in ("enforce", "strict"):
+        ok, summary = evaluate_scan("FINDINGS", [], mode)
+        assert not ok and "couldn't be read" in summary
+    assert evaluate_scan("FINDINGS", [], "off")[0]
     # no usable result: passes enforce (platform side), fails strict
     for status in ("UNAVAILABLE", "PARTIAL", "NOT_SCANNED", "UNSPECIFIED"):
         ok, summary = evaluate_scan(status, [], "enforce")

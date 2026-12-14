@@ -162,8 +162,10 @@ def evaluate_scan(status: str, findings: list[dict], mode: str = "enforce") -> t
     `status` is the deployment's `scan_status` without the `APP_DEPLOYMENT_SCAN_STATUS_`
     prefix; `findings` are `{rule, severity, path, line}` dicts with severity
     `ERROR` / `WARNING` / `INFO`. Modes:
-      - `enforce`: fail on any ERROR finding. No usable result (UNAVAILABLE, PARTIAL,
-        NOT_SCANNED, UNSPECIFIED) is reported but passes: that's the platform's side.
+      - `enforce`: fail on any ERROR finding, and on FINDINGS whose findings couldn't be
+        read (an empty list), since one of them could be an ERROR. No usable result
+        (UNAVAILABLE, PARTIAL, NOT_SCANNED, UNSPECIFIED) is reported but passes: that's
+        the platform's side.
       - `strict`: also fail when there's no usable result.
       - `off`: always pass.
     Returns (ok, one-line summary).
@@ -174,8 +176,11 @@ def evaluate_scan(status: str, findings: list[dict], mode: str = "enforce") -> t
     def where(fs):
         return ", ".join(f"{f.get('rule')} at {f.get('path')}:{f.get('line')}" for f in fs)
 
+    unreadable = status == "FINDINGS" and not findings
     if status == "CLEAN":
         summary = "clean"
+    elif unreadable:
+        summary = "findings reported, but they couldn't be read (scanFindings returned none)"
     elif status == "FINDINGS":
         parts = [f"{len(errors)} error(s)" if errors else "", f"{len(others)} warning/info" if others else ""]
         summary = "findings: " + ", ".join(p for p in parts if p)
@@ -188,7 +193,7 @@ def evaluate_scan(status: str, findings: list[dict], mode: str = "enforce") -> t
 
     if mode == "off":
         return True, summary
-    if errors:
+    if errors or unreadable:
         return False, summary
     if mode == "strict" and status not in SCAN_RESULT_STATUSES:
         return False, summary

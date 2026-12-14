@@ -484,7 +484,14 @@ def deploy_scan_result(app_name: str, profile: str) -> tuple[str, str, list[dict
         time.sleep(10)
     findings = []
     if status == "FINDINGS":
-        raw = _api_get(f"/api/2.0/apps/{app_name}/deployments/{deployment_id}/scanFindings", profile)
+        # A failed or empty read would otherwise look like "no ERROR findings". Retry, and
+        # leave the list empty if it never comes back: evaluate_scan fails that case.
+        raw = {}
+        for _ in range(3):
+            raw = _api_get(f"/api/2.0/apps/{app_name}/deployments/{deployment_id}/scanFindings", profile)
+            if raw.get("app_deployment_scan_findings"):
+                break
+            time.sleep(5)
         for f in raw.get("app_deployment_scan_findings", []):
             findings.append({
                 "rule": f.get("rule_id"),

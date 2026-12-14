@@ -80,6 +80,11 @@ def pytest_addoption(parser):
                      help="Vendor this checkout's e2e-chatbot-app-next into templates that "
                           "otherwise clone it from GitHub main at startup (Python agents, "
                           "agent-langchain-ts), to test chatbot changes in its consumers")
+    parser.addoption("--val-scan", action="store", default="enforce",
+                     choices=["enforce", "strict", "off"],
+                     help="After each deploy, read the Apps security scan of the deployment. "
+                          "enforce (default): fail on ERROR findings; strict: also fail when "
+                          "the platform produced no scan result; off: skip")
     parser.addoption("--target", action="store", default="local",
                      choices=["local", "deployed"], help="functional_test.py target")
 
@@ -151,6 +156,7 @@ def pytest_terminal_summary(terminalreporter, exitstatus, config):
             rows.append({
                 "template": name, "mode": mode, "verify": verify,
                 "outcome": res["outcome"], "duration": res["duration"],
+                "scan": (getattr(pytest, "_val_scans", None) or {}).get(name, ""),
             })
         report_md = render_report(rows)
         out = Path(__file__).parent / "logs" / "validation-report.md"

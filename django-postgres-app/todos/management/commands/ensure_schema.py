@@ -10,7 +10,7 @@ class Command(BaseCommand):
     def handle(self, *args, **options):
         schema_name = get_schema_name()
         with connection.cursor() as cursor:
-            cursor.execute(
+            cursor.execute(  # nosemgrep: format-string-sql -- psycopg.sql composition; Identifier quotes the schema name
                 SQL("CREATE SCHEMA IF NOT EXISTS {}").format(Identifier(schema_name))
             )
         self.stdout.write(self.style.SUCCESS(f"Schema '{schema_name}' is ready."))

@@ -23,7 +23,7 @@ if not SECRET_KEY.strip():
         raise ImproperlyConfigured(
             "Set the SECRET_KEY environment variable when DEBUG is disabled."
         )
-    SECRET_KEY = "django-insecure-local-development-only"
+    SECRET_KEY = "django-insecure-local-development-only"  # nosemgrep: hardcoded-secret-assignment -- DEBUG-only fallback; production fails closed above
 
 # This template accepts all hosts at the Django layer when running behind the
 # Databricks Apps reverse proxy. For deployments outside Databricks Apps,

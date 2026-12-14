@@ -41,6 +41,6 @@ class SecretKeySettingsTests(SimpleTestCase):
     def test_explicit_key_is_preserved(self):
         for debug in ("false", "true"):
             with self.subTest(debug=debug):
-                secret_key = "explicit-signing-key-for-this-test"
-                settings = load_settings(DEBUG=debug, SECRET_KEY=secret_key)
-                self.assertEqual(settings["SECRET_KEY"], secret_key)
+                explicit_key = "explicit-signing-key-for-this-test"
+                settings = load_settings(DEBUG=debug, SECRET_KEY=explicit_key)
+                self.assertEqual(settings["SECRET_KEY"], explicit_key)

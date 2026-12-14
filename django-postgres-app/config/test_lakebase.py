@@ -64,7 +64,7 @@ class TokenCacheTests(SimpleTestCase):
         self.assertEqual(base._token_expires_at, 1700.0)
 
     def test_missing_expiry_does_not_reuse_stale_cache_and_caching_can_resume(self):
-        base._cached_token = "test-stale"
+        base._cached_token = "test-stale"  # nosemgrep: hardcoded-secret-assignment -- fake token for a cache test
         base._token_expires_at = 900.0
         self.generate_credential.side_effect = [
             DatabaseCredential(token="test-uncached"),

@@ -8,11 +8,15 @@ This template deploys a Django application on [Databricks Apps](https://www.data
 databricks.yml            # Databricks Asset Bundle: Lakebase project, branch, and app
 app.yaml                  # Databricks Apps runtime configuration
 entrypoint.sh             # Startup script: collectstatic, ensure_schema, migrate, gunicorn
-config/settings.py        # Django settings (database, CSRF, static files)
+config/settings.py        # Django settings (database, security, static files)
 config/auth.py            # Databricks Apps user authentication (X-Forwarded-Email)
+config/security.py        # Content-Security-Policy middleware
 config/test_auth.py       # Tests for the authentication logic
+config/test_csp.py        # Tests for the Content-Security-Policy header
 config/test_csrf.py       # Tests for exact CSRF origins and token enforcement
+config/test_entrypoint.py # Tests for the startup script and Gunicorn settings
 config/test_https.py      # Tests for HTTPS redirects, HSTS, and debug-mode HTTP
+config/test_lakebase.py   # Tests for OAuth token caching in the database backend
 config/test_schema.py     # Tests for bounded schema names and consistent search_path quoting
 config/test_security_settings.py  # Tests for production and development signing keys
 config/test_settings.py   # Test settings: in-memory SQLite instead of Lakebase

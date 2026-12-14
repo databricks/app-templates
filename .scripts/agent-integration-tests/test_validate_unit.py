@@ -39,7 +39,7 @@ def test_load_config_parses_all_templates():
 def test_obo_wiring_expect_and_click():
     cfg = load_validation_config(DEFAULT_CONFIG_PATH, resolve_workspace_root=False)
     obo = {t.name: t for t in cfg.templates if t.verify == "obo"}
-    # The 4 data-app-obo-user templates are wired (declare a success-signal expect);
+    # These OBO templates are wired (declare a success-signal expect);
     # obo entries without expect are intentionally skipped at runtime (not yet wired).
     wired = {n for n, t in obo.items() if t.expect}
     assert wired == {
@@ -48,6 +48,7 @@ def test_obo_wiring_expect_and_click():
         "gradio-data-app-obo-user",
         "shiny-data-app-obo-user",
         "mcp-server-open-api-spec",
+        "appkit-document-processing-review",
     }
     # Interaction-gated apps carry an obo_click control; on-load apps don't.
     assert obo["gradio-data-app-obo-user"].obo_click == "Run Query"

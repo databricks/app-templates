@@ -114,9 +114,13 @@ templates:
         expect: ["is not allowed"]
   appkit-all-in-one: { verify: obo }
   appkit-analytics: { verify: obo }
-  # Needs INPUT_TABLE plus the two output objects (see the template README),
-  # so it has no success signal in the shared app and skips like its siblings.
-  appkit-document-processing-review: { verify: obo }
+  # Reads and approves as the signed-in user, against the shared fixture schema
+  # main.apps_e2e_docreview (see the validate-templates skill): `e2e-doc-1` renders
+  # only if the user-token read of INPUT_TABLE succeeded.
+  appkit-document-processing-review:
+    verify: obo
+    expect: "e2e-doc-1"
+    replace: { "catalog.schema.your_ai_function_output": "main.apps_e2e_docreview.input" }
   appkit-files: { verify: obo }
   appkit-genie: { verify: obo }
   appkit-lakebase: { verify: obo }

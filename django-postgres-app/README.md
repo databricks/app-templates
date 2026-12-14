@@ -22,46 +22,28 @@ todos/                    # Sample Django app (CRUD todo list)
 
 ## Note on SECRET_KEY
 
-`DEBUG` defaults to `false`. When it is off, the app refuses to start unless `SECRET_KEY` is set to a nonblank value. An insecure fallback is available only with `DEBUG=true` for local development.
-
-For deployment, `app.yaml` reads `SECRET_KEY` from a secret resource named `django-secret-key`. Create a unique random key for each app as described below. Never put the secret value in source code, `app.yaml`, or bundle variables, and keep it stable across restarts and deployments so existing signed sessions remain valid.
+`DEBUG` defaults to `false`, and then the app refuses to start without `SECRET_KEY`. An insecure fallback exists only with `DEBUG=true` for local development. On deploy, `app.yaml` reads the key from the secret resource `django-secret-key` (see step 2 below). Keep it stable across deployments so sessions stay valid.
 
 ## Admin access and superusers
 
-**Explicitly set `DJANGO_SUPERUSERS` before the app first accepts users in a deployed environment.** Use a nonempty, comma-separated list of trusted Databricks user email addresses. Add an entry like this to the existing `env` list in `app.yaml`, keeping the `SECRET_KEY` and `PGENDPOINT` entries:
+Set `DJANGO_SUPERUSERS` in `app.yaml` before the app's first visitor arrives:
 
 ```yaml
   - name: DJANGO_SUPERUSERS
     value: "admin@example.com,other.admin@example.com"
 ```
 
-Email matching is case-insensitive, and surrounding whitespace is ignored. When Django creates a user on their first authenticated visit, listed users receive both staff and superuser access to `/admin/`; other users remain regular users, even if no superuser exists yet. The variable controls Django permissions, not access to the Databricks app itself.
+Listed emails (case-insensitive) get staff and superuser access to `/admin/` when their Django user is created. If the variable is unset, the first user to visit becomes a superuser. This check isn't atomic, so don't rely on it for deployed apps. Permissions are assigned only when a user is created; manage existing users in the admin.
 
-If `DJANGO_SUPERUSERS` is unset or blank, a newly created user becomes a superuser whenever no superuser exists. This is typically the first authenticated visitor. The check is not atomic: concurrent first visits can grant superuser access to multiple users. Do not rely on this first-visitor bootstrap for deployed apps; configure the explicit list instead.
+## Security settings
 
-These permissions are assigned only when a Django user is first created. Changing `DJANGO_SUPERUSERS` later does not promote or demote existing users. Review and update existing users through the Django admin or a Django management shell, including any users granted superuser access by the bootstrap rule.
-
-## CSRF origins and HTTPS security
-
-The app trusts its own public URL from `DATABRICKS_APP_URL` for CSRF checks. It does not automatically trust the workspace host (`DATABRICKS_HOST`) or other Databricks apps. If you need additional trusted origins, set `DJANGO_CSRF_TRUSTED_ORIGINS` to a comma-separated list of exact URLs, such as `https://custom.example.com`. Wildcards are rejected. Local HTTP development works through Django's same-origin checks without extra trusted origins. A valid CSRF token is still required for form submissions.
-
-When `DATABRICKS_APP_URL` is set, `SECURE_PROXY_SSL_HEADER` is `("HTTP_X_FORWARDED_PROTO", "https")`, so Django recognizes HTTPS requests forwarded by the Apps proxy. The proxy must set this header itself and overwrite client-supplied values. Direct local runs without `DATABRICKS_APP_URL` leave proxy-header trust disabled.
-
-With `DEBUG=false` (the default), `SECURE_SSL_REDIRECT` redirects HTTP requests to HTTPS, and HTTPS responses include `Strict-Transport-Security: max-age=3600`. The initial HSTS policy lasts one hour and applies only to the app's hostname: `SECURE_HSTS_INCLUDE_SUBDOMAINS` and `SECURE_HSTS_PRELOAD` are both disabled. `DEBUG=true` disables HTTPS redirects and HSTS for local development.
-
-`python manage.py check --deploy` still reports `security.W005` and `security.W021` for the deliberately disabled subdomain and preload options. Browsers remember HSTS for its advertised lifetime, so raise `SECURE_HSTS_SECONDS` only after verifying the deployed app; see [Django's HSTS guidance](https://docs.djangoproject.com/en/5.2/ref/middleware/#http-strict-transport-security).
-
-If you deploy outside Databricks Apps, provide HTTPS and, when using a reverse proxy, verify its header handling and configure `SECURE_PROXY_SSL_HEADER` for that trusted proxy; see [Django's proxy SSL guidance](https://docs.djangoproject.com/en/5.2/ref/settings/#secure-proxy-ssl-header). HTTPS redirects are enabled by default in production, so incorrect HTTPS detection can cause redirect loops. Do not enable `DEBUG` to work around a production proxy configuration problem.
-
-## Content Security Policy
-
-`config/security.py` adds an enforced `Content-Security-Policy` header to app and admin responses. Resources and scripts are restricted to the app's own origin; inline JavaScript and `eval()` are not allowed. The policy also blocks plugins, cross-origin form submissions, and framing by other pages.
-
-Inline CSS is allowed by `style-src 'self' 'unsafe-inline'` because the todo page and Django admin use it. This exception applies only to styles, not scripts. If you add external resources or customize the admin, update the policy deliberately rather than allowing arbitrary origins or inline scripts.
+- **CSRF:** only the app's own URL (`DATABRICKS_APP_URL`) is trusted. Add exact origins with `DJANGO_CSRF_TRUSTED_ORIGINS` (comma-separated, no wildcards).
+- **HTTPS:** on Databricks Apps, Django trusts the proxy's `X-Forwarded-Proto` header (`SECURE_PROXY_SSL_HEADER`). With `DEBUG=false`, HTTP is redirected to HTTPS and responses carry `Strict-Transport-Security: max-age=3600`. Outside Databricks Apps, configure `SECURE_PROXY_SSL_HEADER` for your proxy, or the redirect can loop; see [Django's guidance](https://docs.djangoproject.com/en/5.2/ref/settings/#secure-proxy-ssl-header).
+- **Content Security Policy:** `config/security.py` restricts scripts and resources to the app's origin and blocks framing. Inline styles are allowed because the todo page and Django admin use them. Update the policy if you add external resources.
 
 ## Database schema names
 
-This template uses `{PGAPPNAME}_schema_{PGUSER}`, with hyphens removed from `PGUSER`. Names of at most 63 UTF-8 bytes stay unchanged. Longer names use a UTF-8-safe prefix followed by `_` and a 16-character SHA-256 suffix derived from the complete name, avoiding PostgreSQL's implicit truncation.
+The app uses the schema `{PGAPPNAME}_schema_{PGUSER}` (hyphens removed). Names longer than Postgres' 63-byte limit get a short hash suffix so they stay unique.
 
 ## Deploy to Databricks
 

@@ -3,13 +3,16 @@
   "version": "1.0.0",
   "main": "dist/server.js",
   "type": "module",
+  "engines": {
+    "node": ">=22.23.4"
+  },
   "scripts": {
     "start": "NODE_ENV=production node --env-file-if-exists=./.env ./dist/server.js",
     "dev": "NODE_ENV=development tsx watch --tsconfig ./tsconfig.server.json --env-file-if-exists=./.env ./server/server.ts",
     "build:client": "tsc -b tsconfig.client.json && vite build --config client/vite.config.ts",
-    "build:server": "tsdown -c tsdown.server.config.ts",
+    "build:server": "tsc -b tsconfig.server.json && tsdown -c tsdown.server.config.ts",
     "build": "npm run build:server && npm run build:client",
-    "typecheck": "tsc -p ./tsconfig.server.json --noEmit && tsc -p ./tsconfig.client.json --noEmit",
+    "typecheck": "tsc -b tsconfig.server.json && tsc -b tsconfig.client.json",
     "lint": "eslint .",
     "lint:fix": "eslint . --fix",
     "lint:ast-grep": "appkit lint",
@@ -32,8 +35,8 @@
   "license": "Unlicensed",
   "description": "Internal AI-powered support console for admins",
   "dependencies": {
-    "@databricks/appkit": "0.87.0",
-    "@databricks/appkit-ui": "0.87.0",
+    "@databricks/appkit": "0.107.4",
+    "@databricks/appkit-ui": "0.107.4",
     "@databricks/sdk-experimental": "0.17.0",
     "clsx": "2.1.1",
     "embla-carousel-react": "8.6.0",
@@ -75,14 +78,13 @@
     "tsx": "4.23.15",
     "typescript": "5.9.3",
     "typescript-eslint": "8.72.1",
-    "vite": "npm:rolldown-vite@7.1.14",
+    "vite": "7.3.8",
     "vitest": "4.1.12"
   },
   "overrides": {
-    "vite": "npm:rolldown-vite@7.1.14",
-    "dompurify": "3.4.17",
-    "zod": "4.6.7",
-    "js-yaml": "4.3.2",
-    "@opentelemetry/propagator-jaeger": "2.9.0"
+    "vite": "7.3.8",
+    "@typescript-eslint/typescript-estree": {
+      "minimatch": "11.0.10"
+    }
   }
 }

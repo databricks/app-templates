@@ -4,6 +4,8 @@ Pre-built templates for creating [Databricks Apps](https://docs.databricks.com/a
 
 See [Create an App from a Template](https://docs.databricks.com/aws/en/dev-tools/databricks-apps/create-app-template) to get started.
 
+To contribute a template or a fix, see [CONTRIBUTING.md](CONTRIBUTING.md). It covers the synced files, dependency rules, and how to test a template end to end in your own workspace.
+
 ## Templates
 
 ### Hello World
@@ -22,6 +24,7 @@ See [Create an App from a Template](https://docs.databricks.com/aws/en/dev-tools
 | Template | Description | Dependencies |
 |----------|-------------|--------------|
 | `agent-langgraph` | A conversational agent using LangGraph and MLflow AgentServer | MLflow experiment |
+| `agent-adk` | A conversational agent using Google's Agent Development Kit (ADK) and MLflow AgentServer | MLflow experiment |
 | `agent-langgraph-advanced` | LangGraph agent with short-term memory, long-term memory, and long-running background tasks | MLflow experiment, Database |
 | `agent-openai-agents-sdk` | A conversational agent using OpenAI Agents SDK and MLflow AgentServer | MLflow experiment |
 | `agent-openai-advanced` | OpenAI Agents SDK agent with short-term memory and long-running background tasks | MLflow experiment, Database |
@@ -64,8 +67,15 @@ A collection of templates for building full-stack Databricks Apps with [AppKit](
 | `appkit-files` | Node.js app with file browser for Databricks Volumes | Volume |
 | `appkit-serving` | Node.js app with Databricks Model Serving endpoint integration | Serving Endpoint |
 | `appkit-lakebase` | Node.js app with Lakebase Autoscaling (Postgres) CRUD operations | Database |
+| `appkit-document-processing-review` | Node.js human-in-the-loop review of AI document-processing output (`ai_extract`, `ai_parse_document`, `ai_classify`) with bounding-box evidence on the page image, a form generated from the data at runtime, and a Unity Catalog approval log | SQL warehouse, Volume |
 
 <!-- appkit-end -->
+
+### MLflow
+
+| Template | Description | Dependencies |
+|----------|-------------|--------------|
+| `mlflow-review-app` | Python (FastAPI, MLflow SDK) reviewer app for MLflow Review Queues. You own the UI; the app checks that each reviewer is a queue member and saves their answers. | MLflow experiment, SQL warehouse |
 
 ### Showcase Examples
 

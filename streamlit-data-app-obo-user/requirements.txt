@@ -1,5 +1,6 @@
 -c constraints.txt
-databricks-sql-connector~=3.7.5
+databricks-sql-connector[pyarrow]~=4.10.0
 databricks-sdk~=0.157.0
 streamlit~=1.66.1
 pandas~=2.2.3
+numpy>=2.0  # pyarrow (connector 4.x arrow support) needs NumPy 2

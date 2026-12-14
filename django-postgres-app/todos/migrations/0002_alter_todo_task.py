@@ -1,4 +1,3 @@
-import django.core.validators
 from django.db import migrations, models
 
 
@@ -11,9 +10,6 @@ class Migration(migrations.Migration):
         migrations.AlterField(
             model_name="todo",
             name="task",
-            field=models.TextField(
-                max_length=500,
-                validators=[django.core.validators.MaxLengthValidator(500)],
-            ),
+            field=models.CharField(max_length=500),
         ),
     ]

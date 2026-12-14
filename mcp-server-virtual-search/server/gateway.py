@@ -148,11 +148,20 @@ class GatewayMcpClient:
 
     async def list_tools(self, service: str) -> list[dict]:
         session_id = await self._initialize(service)
-        result, _ = await self._rpc(service, "tools/list", {}, session_id)
-        tools = result.get("tools", [])
-        if not isinstance(tools, list):
-            raise UpstreamError(-32000, "tools/list returned no tool list")
-        return [t for t in tools if isinstance(t, dict)]
+        tools: list[dict] = []
+        cursor: str | None = None
+        seen_cursors: set[str] = set()
+        while True:
+            params = {"cursor": cursor} if cursor else {}
+            result, _ = await self._rpc(service, "tools/list", params, session_id)
+            page = result.get("tools", [])
+            if not isinstance(page, list):
+                raise UpstreamError(-32000, "tools/list returned no tool list")
+            tools.extend(t for t in page if isinstance(t, dict))
+            cursor = result.get("nextCursor")
+            if not isinstance(cursor, str) or not cursor or cursor in seen_cursors:
+                return tools
+            seen_cursors.add(cursor)
 
     async def call_tool(self, service: str, tool: str, arguments: dict) -> dict:
         session_id = await self._initialize(service)

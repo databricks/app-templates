@@ -153,7 +153,7 @@ async def api_call(request: Request, body: CallRequest):
     text = "\n".join(
         block.get("text", "") if block.get("type") == "text" else str(block)
         for block in result.content
-    )
+    ) or proxy.structured_text(result)
     return {"ok": result.ok, "text": text, "error": result.error, "needs_login": result.needs_login}
 
 

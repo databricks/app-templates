@@ -34,6 +34,9 @@ CALL_TOOL_NAME = "call_tool"
 # How long a caller's listing is reused for search. A search lists every service, so
 # without this each search would fan out to all of them.
 _LISTING_CACHE_TTL_S = 60
+# Bounds one service's whole discovery (initialize, then every tools/list page), so a
+# slow service can't delay the others past the explorer's 60 s request timeout.
+_LIST_TIMEOUT_S = 45
 
 
 @dataclass
@@ -49,26 +52,53 @@ class ServiceListing:
         return not self.needs_login and self.error is None
 
 
+def _input_schema(schema: object) -> dict | None:
+    """The schema with a missing root type filled in, or None when the MCP SDK would
+    reject it: one such tool fails the whole merged tools/list."""
+    if not isinstance(schema, dict):
+        return {"type": "object"}
+    schema = {"type": "object", **schema}
+    properties, required = schema.get("properties"), schema.get("required")
+    if schema["type"] != "object":
+        return None
+    if properties is not None and not (
+        isinstance(properties, dict)
+        and all(isinstance(p, dict | bool) for p in properties.values())
+    ):
+        return None
+    if required is not None and not (
+        isinstance(required, list) and all(isinstance(r, str) for r in required)
+    ):
+        return None
+    return schema
+
+
 async def _list_service(
     client: GatewayMcpClient, selection: config.ServiceSelection
 ) -> ServiceListing:
     listing = ServiceListing(selection)
     try:
-        upstream_tools = await client.list_tools(selection.name)
+        upstream_tools = await asyncio.wait_for(client.list_tools(selection.name), _LIST_TIMEOUT_S)
+    except TimeoutError:
+        listing.error = f"{selection.name} did not list its tools within {_LIST_TIMEOUT_S} s"
+        return listing
     except UpstreamError as e:
         listing.needs_login = e.needs_login
         listing.unauthorized = e.unauthorized
         listing.error = None if e.needs_login else e.message
         return listing
     for tool in upstream_tools:
-        name, schema = tool.get("name"), tool.get("inputSchema")
+        name, schema = tool.get("name"), _input_schema(tool.get("inputSchema"))
         if not isinstance(name, str) or not name or not selection.matches(name):
+            continue
+        if schema is None:
+            log.warning("skipping %s tool %r: invalid inputSchema", selection.name, name)
             continue
         listing.tools.append(
             types.Tool(
                 name=f"{selection.alias}{SEPARATOR}{name}",
                 description=f"[{selection.alias}] {tool.get('description') or ''}".strip(),
-                inputSchema=schema if isinstance(schema, dict) else {"type": "object"},
+                inputSchema=schema,
             )
         )
     return listing
@@ -132,6 +162,7 @@ def _not_signed_in_message(service: str, app_url: str | None) -> str:
 class CallResult:
     ok: bool
     content: list[dict] = field(default_factory=list)
+    structured_content: dict | None = None
     error: str | None = None
     needs_login: bool = False
 
@@ -155,7 +186,12 @@ async def call_tool(
         return CallResult(ok=False, error=f"{selection.name} returned error {e.code}: {e.message}")
     finally:
         await client.aclose()
-    return CallResult(ok=not result.get("isError", False), content=result.get("content") or [])
+    structured = result.get("structuredContent")
+    return CallResult(
+        ok=not result.get("isError", False),
+        content=result.get("content") or [],
+        structured_content=structured if isinstance(structured, dict) else None,
+    )
 
 
 # sha256(token) -> (expiry, the caller's tools by name). Hashed so tokens aren't kept.
@@ -231,6 +267,13 @@ def _to_content_block(block: dict) -> types.ContentBlock:
     return types.TextContent(type="text", text=json.dumps(block))
 
 
+def structured_text(result: CallResult) -> str:
+    """The structured result as JSON text, for clients that only read text content."""
+    if result.structured_content is None:
+        return ""
+    return json.dumps(result.structured_content, indent=1)
+
+
 _NO_TOKEN = "No user token. Enable user authorization for this app (Databricks Apps forwards it)."
 
 
@@ -250,9 +293,11 @@ async def _on_call_tool(ctx, params: types.CallToolRequestParams) -> types.CallT
     if result.error:
         return _error_result(result.error)
     blocks = [_to_content_block(b) for b in result.content] or [
-        types.TextContent(type="text", text="")
+        types.TextContent(type="text", text=structured_text(result))
     ]
-    return types.CallToolResult(content=blocks, isError=not result.ok)
+    return types.CallToolResult(
+        content=blocks, structuredContent=result.structured_content, isError=not result.ok
+    )
 
 
 def _search_server_tools() -> list[types.Tool]:

@@ -312,6 +312,94 @@ def test_search_tools_tolerates_a_non_numeric_top_n(client):
     assert not result.get("isError")
 
 
+def _upstream_listing(**tools_by_service):
+    """A FakeGateway.list_tools that returns the given tools for some services."""
+    original = FakeGateway.list_tools
+
+    async def list_tools(self, service):
+        if service in tools_by_service:
+            return tools_by_service[service]
+        return await original(self, service)
+
+    return list_tools
+
+
+def test_tools_with_invalid_input_schemas_do_not_break_the_listing(client, monkeypatch):
+    github = [
+        {"name": "get_empty", "inputSchema": {}},
+        {"name": "get_untyped", "inputSchema": {"properties": {"q": {"type": "string"}}}},
+        {"name": "get_string", "inputSchema": {"type": "string"}},
+        {"name": "get_bad_required", "inputSchema": {"type": "object", "required": "q"}},
+        {"name": "get_bad_property", "inputSchema": {"type": "object", "properties": {"q": 1}}},
+        {"name": "get_ok", "inputSchema": {"type": "object", "properties": {"q": True}}},
+    ]
+    monkeypatch.setattr(
+        FakeGateway, "list_tools", _upstream_listing(**{"system.ai.github": github})
+    )
+    tools = {t["name"]: t for t in _rpc(client, "/mcp", "tools/list")["tools"]}
+    assert set(tools) == {
+        "github__get_empty",
+        "github__get_untyped",
+        "github__get_ok",
+        "slack__slack_send_message",
+        "slack__slack_search_channels",
+    }
+    assert tools["github__get_empty"]["inputSchema"] == {"type": "object"}
+    assert tools["github__get_untyped"]["inputSchema"] == {
+        "type": "object",
+        "properties": {"q": {"type": "string"}},
+    }
+
+
+def test_a_slow_service_does_not_hold_up_the_others(client, monkeypatch):
+    original = FakeGateway.list_tools
+
+    async def list_tools(self, service):
+        if service == "system.ai.broken":
+            await asyncio.sleep(30)
+        return await original(self, service)
+
+    monkeypatch.setattr(FakeGateway, "list_tools", list_tools)
+    monkeypatch.setattr(proxy, "_LIST_TIMEOUT_S", 0.2)
+    data = client.get("/api/services", headers=AUTH).json()
+    by_alias = {s["alias"]: s for s in data["services"]}
+    assert by_alias["github"]["state"] == "CONNECTED"
+    assert by_alias["broken"]["state"] == "ERROR"
+    assert "did not list its tools within" in by_alias["broken"]["error"]
+    assert len(_rpc(client, "/mcp", "tools/list")["tools"]) == 4
+
+
+STRUCTURED = {"content": [], "structuredContent": {"total": 12}}
+
+
+@pytest.fixture
+def structured_result(monkeypatch):
+    async def call_tool(self, service, tool, arguments):
+        return STRUCTURED
+
+    monkeypatch.setattr(FakeGateway, "call_tool", call_tool)
+
+
+@pytest.mark.parametrize(
+    ("path", "params"),
+    [
+        ("/mcp", {"name": "github__get_me", "arguments": {}}),
+        ("/mcp/search", {"name": "call_tool", "arguments": {"name": "github__get_me"}}),
+    ],
+)
+def test_mcp_call_forwards_structured_content(client, structured_result, path, params):
+    result = _rpc(client, path, "tools/call", params)
+    assert not result.get("isError")
+    assert result["structuredContent"] == {"total": 12}
+    assert json.loads(result["content"][0]["text"]) == {"total": 12}
+
+
+def test_ui_call_shows_structured_content_without_text(client, structured_result):
+    called = client.post("/api/call", json={"name": "github__get_me"}, headers=AUTH).json()
+    assert called["ok"]
+    assert json.loads(called["text"]) == {"total": 12}
+
+
 def test_local_development_rejects_non_loopback_hosts(client, monkeypatch):
     monkeypatch.delenv("DATABRICKS_APP_NAME")
     assert client.get("/", headers={"host": "attacker.example"}).status_code == 403
@@ -482,6 +570,26 @@ def test_gateway_turns_transport_errors_into_upstream_errors():
 
     with pytest.raises(UpstreamError, match="connection refused"):
         asyncio.run(_gateway(handler).list_tools("system.ai.github"))
+
+
+def test_gateway_follows_list_cursors_in_one_session_and_stops_on_a_repeat():
+    requests = []
+
+    def reply(body):
+        requests.append(body)
+        cursor = body["params"].get("cursor")
+        page = {None: ("get_me", "p2"), "p2": ("search_issues", "p3"), "p3": ("get_repo", "p2")}
+        tool, next_cursor = page[cursor]
+        result = {"tools": [{"name": tool}], "nextCursor": next_cursor}
+        return httpx.Response(200, json={"jsonrpc": "2.0", "id": body["id"], "result": result})
+
+    def handler(request):
+        assert request.headers.get("mcp-session-id") in (None, "s1")
+        return _jsonrpc_handler(reply)(request)
+
+    tools = asyncio.run(_gateway(handler).list_tools("system.ai.github"))
+    assert [t["name"] for t in tools] == ["get_me", "search_issues", "get_repo"]
+    assert [b["params"].get("cursor") for b in requests] == [None, "p2", "p3"]
 
 
 # --------------------------------------------------------------------------- #

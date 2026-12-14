@@ -7,12 +7,12 @@ env:
     valueFrom: files
 
   # The table holding the AI function output to review: id STRING, response VARIANT.
-  # A Unity Catalog table can also be bound as a resource (securable_type: TABLE),
-  # but it is kept here as plain config so one app can be pointed at a different
-  # table without re-binding resources. Editable from the app's Environment tab.
+  # Bound as a Unity Catalog table resource under the key `table`, which resolves
+  # to its full name (catalog.schema.table). To review a different table, change
+  # the bound resource.
   #
   # The app derives the two output objects by convention:
   #   <INPUT_TABLE>_approved_log   append-only, the app's only write target
   #   <INPUT_TABLE>_approved       the view everything downstream reads
   - name: INPUT_TABLE
-    value: 'catalog.schema.your_ai_function_output'
+    valueFrom: table

@@ -31,7 +31,7 @@ createApp({
     appkit.server.extend((app) => {
       app.disable('x-powered-by');
     });
-    setupReviewRoutes(appkit as unknown as Parameters<typeof setupReviewRoutes>[0]);
+    setupReviewRoutes(appkit);
   },
 })
   .then((appkit) => protectServer(appkit.server.getServer()))

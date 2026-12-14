@@ -91,7 +91,10 @@ class GatewayMcpClient:
         self, service: str, method: str, params: dict | None, session_id: str | None
     ):
         rpc_id = uuid.uuid4().hex
-        body: dict[str, Any] = {"jsonrpc": "2.0", "id": rpc_id, "method": method}
+        is_notification = method.startswith("notifications/")
+        body: dict[str, Any] = {"jsonrpc": "2.0", "method": method}
+        if not is_notification:
+            body["id"] = rpc_id
         if params is not None:
             body["params"] = params
         headers = {
@@ -107,7 +110,7 @@ class GatewayMcpClient:
             headers=headers,
         )
         session_id = resp.headers.get("mcp-session-id") or session_id
-        if method.startswith("notifications/"):
+        if is_notification:
             return {}, session_id
         is_stream = "text/event-stream" in resp.headers.get("content-type", "")
         if resp.status_code >= 400 and not is_stream:

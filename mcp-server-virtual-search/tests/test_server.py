@@ -400,6 +400,29 @@ def test_ui_call_shows_structured_content_without_text(client, structured_result
     assert json.loads(called["text"]) == {"total": 12}
 
 
+def test_search_sees_a_service_signed_in_to_since_the_last_search(client, monkeypatch):
+    gmail_tool = {"name": "gmail_send", "description": "Send an email with Gmail."}
+    tool_index.sync(
+        [
+            {
+                "name": "gmail__gmail_send",
+                "alias": "gmail",
+                "description": "[gmail] Send an email with Gmail.",
+                "input_schema": {"type": "object"},
+            }
+        ]
+    )
+    monkeypatch.setattr(proxy, "_listing_cache", {})
+    params = {"q": "send an email", "n": 5}
+    hits = client.get("/api/search", params=params, headers=AUTH).json()["tools"]
+    assert "gmail__gmail_send" not in {t["name"] for t in hits}
+    # The user signs in to Gmail; the explorer then re-lists the service.
+    monkeypatch.setitem(UPSTREAM_TOOLS, "system.ai.gmail", [gmail_tool])
+    client.get("/api/services", params={"name": "system.ai.gmail"}, headers=AUTH)
+    hits = client.get("/api/search", params=params, headers=AUTH).json()["tools"]
+    assert "gmail__gmail_send" in {t["name"] for t in hits}
+
+
 def test_local_development_rejects_non_loopback_hosts(client, monkeypatch):
     monkeypatch.delenv("DATABRICKS_APP_NAME")
     assert client.get("/", headers={"host": "attacker.example"}).status_code == 403
@@ -592,6 +615,24 @@ def test_gateway_follows_list_cursors_in_one_session_and_stops_on_a_repeat():
     assert [b["params"].get("cursor") for b in requests] == [None, "p2", "p3"]
 
 
+def test_gateway_sends_notifications_without_an_id():
+    bodies = []
+
+    def handler(request):
+        body = json.loads(request.content)
+        bodies.append((body, request.headers.get("mcp-session-id")))
+        return _jsonrpc_handler(
+            lambda b: httpx.Response(200, json={"jsonrpc": "2.0", "id": b["id"], "result": {}})
+        )(request)
+
+    asyncio.run(_gateway(handler).list_tools("system.ai.github"))
+    by_method = {body["method"]: (body, session) for body, session in bodies}
+    notification, session = by_method["notifications/initialized"]
+    assert "id" not in notification
+    assert session == "s1"
+    assert by_method["tools/list"][1] == "s1"
+
+
 # --------------------------------------------------------------------------- #
 # Embedding failures
 # --------------------------------------------------------------------------- #
@@ -654,6 +695,15 @@ def test_search_falls_back_to_keywords_on_network_errors(fresh_index, monkeypatc
     monkeypatch.setattr(tool_index, "embed", FlakyEmbedder(failures=99))
     tool_index.sync([TOOL])
     assert tool_index.search("slack message", 3, [TOOL["name"]])[0][0] == TOOL["name"]
+
+
+def test_switching_the_embedding_endpoint_re_embeds_stored_tools(fresh_index, monkeypatch):
+    monkeypatch.setattr(tool_index, "embed", FlakyEmbedder(failures=0))
+    monkeypatch.setenv("EMBEDDING_ENDPOINT", "databricks-gte-large-en")
+    assert tool_index.sync([TOOL])["embedded"] == 1
+    assert tool_index.sync([TOOL])["embedded"] == 0
+    monkeypatch.setenv("EMBEDDING_ENDPOINT", "databricks-bge-large-en")
+    assert tool_index.sync([TOOL])["embedded"] == 1
 
 
 # --------------------------------------------------------------------------- #

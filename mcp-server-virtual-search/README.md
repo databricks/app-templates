@@ -125,7 +125,7 @@ https://<app-url>/mcp/search    # tool search
 | Environment variable | Default | Meaning |
 |----------------------|---------|---------|
 | `VIRTUAL_MCP_SEARCH_TOP_N` | `5` | Tools returned when the caller doesn't pass `top_n` (at most 25) |
-| `EMBEDDING_ENDPOINT` | the `serving-endpoint` resource | Embedding endpoint. Must return 1024-dimension vectors |
+| `EMBEDDING_ENDPOINT` | the `serving-endpoint` resource | Embedding endpoint. Must return 1024-dimension vectors. Changing it re-embeds the stored tools on the next sync |
 | `VIRTUAL_MCP_INDEX_SCHEMA` | `virtual_mcp` | Postgres schema of the index |
 
 If the embedding endpoint fails, tools are indexed and searched by keyword only.

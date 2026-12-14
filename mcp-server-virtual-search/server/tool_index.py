@@ -89,7 +89,12 @@ def tool_text(name: str, description: str) -> str:
 
 
 def _content_hash(tool: dict) -> str:
-    raw = json.dumps([tool["name"], tool["description"], tool["input_schema"]], sort_keys=True)
+    # The endpoint is part of the hash so that switching models re-embeds stored tools:
+    # vectors from two models have the same size but aren't comparable.
+    raw = json.dumps(
+        [tool["name"], tool["description"], tool["input_schema"], embedding_endpoint()],
+        sort_keys=True,
+    )
     return hashlib.sha256(raw.encode()).hexdigest()
 
 

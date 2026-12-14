@@ -228,7 +228,7 @@ async function pollUntilSignedIn(name) {
     await new Promise((resolve) => setTimeout(resolve, POLL_INTERVAL_MS));
     const resp = await api(`/api/services?name=${encodeURIComponent(name)}`);
     const service = resp.data?.services?.[0];
-    if (service && service.state !== "NEEDS_LOGIN") return true;
+    if (service && service.state !== "NEEDS_LOGIN") return service.state === "CONNECTED";
   }
   return false;
 }
@@ -236,7 +236,8 @@ async function pollUntilSignedIn(name) {
 async function signInAll() {
   // Open one popup inside the click (so it isn't blocked) and walk it through each
   // service's sign-in page. The workspace sign-in page won't redirect back to this
-  // app's origin, so wait for each sign-in by polling instead.
+  // app's origin, so wait for each sign-in by polling instead. Stop at a sign-in that
+  // doesn't connect, leaving the popup open on it.
   const popup = window.open("about:blank", "mcp_sign_in", "width=560,height=720");
   if (!popup) {
     alert("Your browser blocked the sign-in window. Allow popups for this app and try again.");
@@ -245,14 +246,16 @@ async function signInAll() {
   const pending = services.filter((s) => s.state === "NEEDS_LOGIN");
   const button = $("sign-in-all");
   button.disabled = true;
+  let connected = true;
   for (const [i, service] of pending.entries()) {
     if (popup.closed) break;
     popup.location.href = signInHref(service.name);
     button.textContent = `Signing in ${i + 1}/${pending.length}…`;
-    await pollUntilSignedIn(service.name);
+    connected = await pollUntilSignedIn(service.name);
     await load();
+    if (!connected) break;
   }
-  popup.close();
+  if (connected) popup.close();
   button.disabled = false;
   button.textContent = "Sign in to all";
 }

@@ -108,6 +108,8 @@ async def list_services(token: str, only: str | None = None) -> list[ServiceList
     """List each configured service's exposed tools, in parallel. Also refreshes the
     search index in the background."""
     selections = [s for s in config.load().services if only is None or s.name == only]
+    # A fresh listing may follow a sign-in, so the next search must not reuse an older one.
+    _listing_cache.pop(_cache_key(token), None)
     client = GatewayMcpClient(token)
     try:
         listings = list(await asyncio.gather(*(_list_service(client, s) for s in selections)))
@@ -198,8 +200,12 @@ async def call_tool(
 _listing_cache: dict[str, tuple[float, dict[str, types.Tool]]] = {}
 
 
+def _cache_key(token: str) -> str:
+    return hashlib.sha256(token.encode()).hexdigest()
+
+
 async def _caller_tools(token: str) -> dict[str, types.Tool]:
-    key = hashlib.sha256(token.encode()).hexdigest()
+    key = _cache_key(token)
     now = time.monotonic()
     cached = _listing_cache.get(key)
     if cached and cached[0] > now:

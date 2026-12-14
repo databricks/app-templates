@@ -4,6 +4,7 @@ bundle:
 variables:
   secret_scope:
     description: Existing Databricks secret scope containing the Django signing key.
+    default: django-postgres-app
   secret_key:
     description: Name of the secret within secret_scope, not the secret value.
     default: django-secret-key

@@ -49,9 +49,7 @@ When `DATABRICKS_APP_URL` is set, `SECURE_PROXY_SSL_HEADER` is `("HTTP_X_FORWARD
 
 With `DEBUG=false` (the default), `SECURE_SSL_REDIRECT` redirects HTTP requests to HTTPS, and HTTPS responses include `Strict-Transport-Security: max-age=3600`. The initial HSTS policy lasts one hour and applies only to the app's hostname: `SECURE_HSTS_INCLUDE_SUBDOMAINS` and `SECURE_HSTS_PRELOAD` are both disabled. `DEBUG=true` disables HTTPS redirects and HSTS for local development.
 
-With these production settings, `python manage.py check --deploy` no longer reports `security.W004` (HSTS disabled) or `security.W008` (HTTPS redirects disabled). It still reports `security.W005` and `security.W021` for the deliberately disabled subdomain and preload options; these warnings are not silenced. Do not enable either option just to remove the warning: first verify HTTPS support for all affected subdomains and understand the longer-lived commitment of browser preloading.
-
-Before increasing `SECURE_HSTS_SECONDS` in `config/settings.py`, verify that the deployed app and admin pages work over HTTPS without redirect loops, and inspect the externally visible HSTS header. Browsers retain HSTS for its advertised lifetime, even if you subsequently disable it in Django; see [Django's HSTS guidance](https://docs.djangoproject.com/en/5.2/ref/middleware/#http-strict-transport-security).
+`python manage.py check --deploy` still reports `security.W005` and `security.W021` for the deliberately disabled subdomain and preload options. Browsers remember HSTS for its advertised lifetime, so raise `SECURE_HSTS_SECONDS` only after verifying the deployed app; see [Django's HSTS guidance](https://docs.djangoproject.com/en/5.2/ref/middleware/#http-strict-transport-security).
 
 If you deploy outside Databricks Apps, provide HTTPS and, when using a reverse proxy, verify its header handling and configure `SECURE_PROXY_SSL_HEADER` for that trusted proxy; see [Django's proxy SSL guidance](https://docs.djangoproject.com/en/5.2/ref/settings/#secure-proxy-ssl-header). HTTPS redirects are enabled by default in production, so incorrect HTTPS detection can cause redirect loops. Do not enable `DEBUG` to work around a production proxy configuration problem.
 
@@ -64,8 +62,6 @@ Inline CSS is allowed by `style-src 'self' 'unsafe-inline'` because the todo pag
 ## Database schema names
 
 This template uses `{PGAPPNAME}_schema_{PGUSER}`, with hyphens removed from `PGUSER`. Names of at most 63 UTF-8 bytes stay unchanged. Longer names use a UTF-8-safe prefix followed by `_` and a 16-character SHA-256 suffix derived from the complete name, avoiding PostgreSQL's implicit truncation.
-
-**Upgrading an existing deployment:** if its generated name exceeded 63 bytes, the new hashed name differs from the old truncated schema name. Before restarting with this change, back up and audit the old schema, then explicitly migrate the appropriate data to the new schema. Do not blindly rename or reuse the old schema: it may have been shared by identities whose names collided. The app does not automatically fall back to it, rename it, or migrate its data. Existing deployments with names of at most 63 bytes need no schema migration.
 
 ## Deploy to Databricks
 
@@ -93,13 +89,7 @@ python -c 'import secrets; print(secrets.token_urlsafe(64))' \
 
 Do this once per app, not on every deployment. If you already have a signing-key secret, reuse it instead. Secret permissions apply to the entire scope, so use a dedicated scope containing only this app's secrets. The bundle grants the app's service principal `READ` access.
 
-Tell the bundle which scope to use in the shell where you run the bundle commands:
-
-```console
-export BUNDLE_VAR_secret_scope=django-postgres-app
-```
-
-The secret's **name** defaults to `django-secret-key`. To use another name, also set `BUNDLE_VAR_secret_key`. These variables contain identifiers, never the secret value. The bundle does not create or overwrite the secret itself.
+The bundle reads the key from scope `django-postgres-app`, secret `django-secret-key`. To use another scope or secret name, set `BUNDLE_VAR_secret_scope` or `BUNDLE_VAR_secret_key`. These variables contain identifiers, never the secret value. The bundle does not create or overwrite the secret itself.
 
 ### 3. Deploy the bundle
 
@@ -111,7 +101,7 @@ This will fail on the first run because the Lakebase database does not exist yet
 
 ### 4. Create the Lakebase database
 
-The bundle resource type `postgres_databases` is in Public Beta. This template conservatively keeps database creation as a manual API step rather than adopting the beta resource.
+The bundle does not create the database itself, so create it via the API.
 
 1. Look up the role for your branch:
 

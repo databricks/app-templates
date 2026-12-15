@@ -22,7 +22,8 @@
 #           entry with no `expect` is skipped (not yet wired / missing a binding).
 #
 # The shared app must have these resource KEYS bound (see AGENTS.md):
-#   serving-endpoint, sql-warehouse, postgres, genie-space, uc-volume, experiment
+#   serving-endpoint, sql-warehouse, postgres, genie-space, uc-volume, experiment,
+#   table (main.apps_e2e_docreview.input, for appkit-document-processing-review)
 # and be CREATED with --forward-user-access-token + the OBO user_api_scopes above.
 profile: dogfood
 shared_app_name: template-e2e-test
@@ -115,12 +116,12 @@ templates:
   appkit-all-in-one: { verify: obo }
   appkit-analytics: { verify: obo }
   # Reads and approves as the signed-in user, against the shared fixture schema
-  # main.apps_e2e_docreview (see the validate-templates skill): `e2e-doc-1` renders
-  # only if the user-token read of INPUT_TABLE succeeded.
+  # main.apps_e2e_docreview (see the validate-templates skill). INPUT_TABLE comes
+  # from the shared app's `table` binding (valueFrom: table), and `e2e-doc-1`
+  # renders only if the user-token read of that table succeeded.
   appkit-document-processing-review:
     verify: obo
     expect: "e2e-doc-1"
-    replace: { "catalog.schema.your_ai_function_output": "main.apps_e2e_docreview.input" }
   appkit-files: { verify: obo }
   appkit-genie: { verify: obo }
   appkit-lakebase: { verify: obo }

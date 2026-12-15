@@ -37,7 +37,12 @@ See `.scripts/agent-integration-tests/AGENTS.md` for module-level detail.
    with these resource KEYS bound and granted to its service principal — the keys
    must match what templates reference via `valueFrom`:
    `serving-endpoint`, `sql-warehouse`, `postgres` (Lakebase Autoscaling),
-   `database` (Lakebase Provisioned), `genie-space`, `uc-volume`, `experiment`.
+   `database` (Lakebase Provisioned), `genie-space`, `uc-volume`, `experiment`, and
+   `table` (UC table `main.apps_e2e_docreview.input`, `SELECT`; see prerequisite 6).
+   Resource bindings can be added to an existing app; only the OBO user scopes
+   (prerequisite 4) are fixed at creation. Change just the bindings, so nothing
+   else is reset: `databricks apps create-update <app> --json @body.json` with
+   `{"update_mask": "resources", "app": {"name": "<app>", "resources": [...all of them...]}}`.
 3. **SSO storageState** for the deploy/browser and `--target deployed` runs —
    deployed apps sit behind SSO, which can't be scripted headlessly. Create/refresh
    it (one-time human login; expires ~daily):
@@ -92,7 +97,9 @@ See `.scripts/agent-integration-tests/AGENTS.md` for module-level detail.
      "dbfs:/Volumes/<uc-volume catalog>/<schema>/<volume>/docreview-e2e/page0.png"
    ```
    `setup.sql` hard-codes the dogfood volume path in the document's `image_uri`;
-   change it if the shared volume differs. Each run appends approvals to the
+   change it if the shared volume differs. The template reads `INPUT_TABLE` from
+   `valueFrom: table`, so bind `main.apps_e2e_docreview.input` on the shared app
+   under the key `table` (prerequisite 2). Each run appends approvals to the
    fixture's append-only log, which is expected.
 
 ## Running

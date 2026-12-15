@@ -111,9 +111,18 @@ function explain(err: unknown, t: { input: string; log: string; approved: string
   return { status: 500, error: 'The query failed. Check the app logs for the details.' };
 }
 
-interface AppKitWithAnalytics {
+/** What `asUser(req)` returns: plugins scoped to the caller. It has no `asUser` of its own. */
+interface UserScopedAnalytics {
   analytics: { query(statement: string, parameters?: Record<string, unknown>): Promise<unknown> };
-  asUser(req: Request): AppKitWithAnalytics;
+}
+
+/**
+ * The slice of AppKit these routes use. Every query goes through `asUser(req)`,
+ * so there is deliberately no top-level `analytics` here: a route that tried to
+ * query as the service principal would not type-check.
+ */
+interface AppKitWithAnalytics {
+  asUser(req: Request): UserScopedAnalytics;
   server: { extend(fn: (app: Application) => void): void };
 }
 

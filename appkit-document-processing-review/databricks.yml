@@ -6,6 +6,8 @@ variables:
     description: SQL Warehouse ID
   volume_files_id:
     description: Volume holding the page images (catalog.schema.volume)
+  input_table:
+    description: Table holding the AI function output to review (catalog.schema.table)
 
 resources:
   apps:
@@ -19,13 +21,13 @@ resources:
         started: true
       user_api_scopes:
         - sql
-        - files.files
+        - files
 
       # The resources which this app has access to. These names are what the
       # `valueFrom` entries in app.yaml resolve against, so a bundle deploy
-      # binds the same two resources the app installer would.
+      # binds the same three resources the app installer would.
       #
-      # Both are read as the signed-in user, so each reviewer needs their own
+      # All are read as the signed-in user, so each reviewer needs their own
       # grants (see the README). The service principal still needs the
       # bindings themselves to start the app.
       resources:
@@ -38,6 +40,11 @@ resources:
             securable_full_name: ${var.volume_files_id}
             securable_type: VOLUME
             permission: READ_VOLUME
+        - name: table
+          uc_securable:
+            securable_full_name: ${var.input_table}
+            securable_type: TABLE
+            permission: SELECT
 
 targets:
   default:
@@ -49,3 +56,4 @@ targets:
     variables:
       sql_warehouse_id: placeholder
       volume_files_id: placeholder
+      input_table: placeholder

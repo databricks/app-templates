@@ -17,7 +17,12 @@ resource_specs:
     uc_securable_spec:
       securable_type: 'VOLUME'
       permission: 'READ_VOLUME'
+  - name: 'table'
+    description: 'The Unity Catalog table holding the AI function output to review (id STRING, response VARIANT).'
+    uc_securable_spec:
+      securable_type: 'TABLE'
+      permission: 'SELECT'
 
 user_api_scopes:
   - 'sql'
-  - 'files.files'
+  - 'files'

@@ -128,6 +128,8 @@ DATABASES = {
         "PORT": os.environ.get("PGPORT", ""),
         "OPTIONS": {
             "sslmode": os.environ.get("PGSSLMODE", "require"),
+            # Identifies the app's connections in pg_stat_activity.
+            "application_name": os.environ.get("PGAPPNAME", ""),
             # search_path must be quoted; see utils.get_search_path_option().
             "options": get_search_path_option(),
         },

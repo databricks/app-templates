@@ -87,7 +87,7 @@ This will fail on the first run because the Lakebase database does not exist yet
 
 ### 4. Create the Lakebase database
 
-The bundle does not create the database itself, so create it via the API.
+The bundle resource type `postgres_databases` is in Public Beta. This template conservatively keeps database creation as a manual API step rather than adopting the beta resource.
 
 1. Look up the role for your branch:
 

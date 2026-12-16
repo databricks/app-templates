@@ -588,10 +588,10 @@ def test_validate_template(val_template, val_cfg, request):
     # a dependency-only change (no OBO success-signal needed).
     verify = request.config.getoption("--val-verify-as") or val_template.verify
 
-    # OBO (on-behalf-of-user): exercised like `html`, but the shared app must be
-    # CREATED with the OBO scope union + resource bindings (see the validate-templates
-    # skill) — Databricks binds the forwarded-token scopes at app creation, so scopes
-    # added to an existing app do NOT reach `X-Forwarded-Access-Token`. A template is
+    # OBO (on-behalf-of-user): exercised like `html`, but the shared app must have the
+    # OBO scope union + resource bindings (see the validate-templates skill). Scopes
+    # added to an existing app reach `X-Forwarded-Access-Token` after ~10 minutes and
+    # a fresh consent (re-run auth_setup.py). A template is
     # validated only when it declares `expect`: a string that renders ONLY if the
     # forwarded user token's downstream call SUCCEEDED (not the always-rendered page
     # header). Templates without a wired success-signal (or needing a binding the

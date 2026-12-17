@@ -172,6 +172,30 @@ def test_assert_html_rendered_fails_on_generic_shell():
         assert_html_rendered(shell, ["Todo List App"])
 
 
+def test_assert_html_rendered_judges_expect_on_visible_text():
+    import pytest as _pytest
+
+    from validate_templates import assert_html_rendered
+
+    # The success signal sits in a pre-filled input value and a closed <details>
+    # (an error panel), so it's in the raw HTML but never rendered. The visible
+    # text is what a user sees: here, only the error message.
+    html = (
+        "<!doctype html><html><body>"
+        '<input value="What is 1234 times 5678? 7006652">'
+        "<details><summary>Error</summary>7006652</details>"
+        "<p>Request failed: 403 Forbidden</p>"
+        + "x" * 600
+        + "</body></html>"
+    )
+    assert_html_rendered(html, ["7006652"])  # raw-HTML match: the false pass this guards
+    with _pytest.raises(AssertionError, match="visible page text"):
+        assert_html_rendered(html, ["7006652"], visible_text="Error\nRequest failed: 403 Forbidden")
+    # When the answer really renders, it passes (case-insensitive, as before).
+    assert_html_rendered(html, ["7006652"], visible_text="Assistant: 7006652")
+    assert_html_rendered(html, ["todo LIST"], visible_text="Todo List App")
+
+
 def test_assert_html_rendered_fails_on_too_short_or_non_html():
     import pytest as _pytest
 

@@ -225,7 +225,7 @@ def _log_build_failure(app_name: str, profile: str, sources: tuple = ("BUILD", "
     if not url or not state.exists():
         return
     try:
-        _, logz, _ = _browser_load(str(state), f"{url}/logz")
+        _, logz, _, _ = _browser_load(str(state), f"{url}/logz")
     except Exception as e:  # diagnostics only; never mask the deploy failure
         _log(f"(could not read {url}/logz: {e})")
         return
@@ -296,26 +296,39 @@ def health_path_for(verify: str) -> str:
     return "/"
 
 
-def assert_html_rendered(html: str, expect) -> None:
+def assert_html_rendered(html: str, expect, visible_text: str | None = None) -> None:
     """Assert the served page is real app content, not a shell/error/404 page.
 
     Pure (no browser) so it is unit-testable. Beyond the baseline ``<html>`` +
-    length check, every string in ``expect`` must appear in the (hydrated) DOM —
+    length check, every string in ``expect`` must appear in the hydrated page —
     an app-specific signal that a generic framework shell or error page lacks.
+
+    When ``visible_text`` (the rendered text of ``<body>``) is given, the ``expect``
+    strings must appear in it, not just somewhere in the raw HTML. The raw HTML also
+    holds input values, closed ``<details>``, hidden elements and inline JSON, so a
+    success signal that an error state or a pre-filled input happens to contain
+    could otherwise false-pass.
     """
     body = html.lower()
     assert ("<html" in body or "<!doctype" in body) and len(html) > 500, (
         f"/ did not render HTML (len={len(html)}): {html[:300]}"
     )
-    missing = [s for s in expect if s.lower() not in body]
+    haystack = visible_text.lower() if visible_text is not None else body
+    where = "visible page text" if visible_text is not None else "HTML"
+    missing = [s for s in expect if s.lower() not in haystack]
     assert not missing, (
-        f"/ served HTML but expected app content {missing} not found "
-        f"(generic shell / error page / wrong app?); got: {html[:300]}"
+        f"/ served HTML but expected app content {missing} not found in the {where} "
+        f"(generic shell / error page / wrong app?); got: "
+        f"{(visible_text if visible_text is not None else html)[:300]}"
     )
 
 
-def _browser_load(storage_state: str, url: str, expect=(), click=None) -> tuple[int, str, str]:
-    """Load url in a storageState'd browser; return (status, html, final_url).
+def _browser_load(storage_state: str, url: str, expect=(), click=None) -> tuple[int, str, str, str]:
+    """Load url in a storageState'd browser; return (status, html, final_url, visible_text).
+
+    ``visible_text`` is the rendered text of ``<body>`` (``inner_text``), which leaves
+    out input values, hidden elements and closed ``<details>``: what ``expect`` is
+    judged against.
 
     When ``expect`` is given, wait (best effort) for that text to render instead
     of a fixed sleep, so slow SPA/streamlit hydration doesn't cause a false fail;
@@ -351,7 +364,10 @@ def _browser_load(storage_state: str, url: str, expect=(), click=None) -> tuple[
                         )
             else:
                 page.wait_for_timeout(3000)  # let SPA/streamlit frameworks hydrate
-            return status, page.content(), page.url
+            visible = ""
+            with contextlib.suppress(Exception):
+                visible = page.inner_text("body", timeout=10_000)
+            return status, page.content(), page.url, visible
         finally:
             browser.close()
 
@@ -371,9 +387,9 @@ def verify_serving(verify: str, app_url: str, storage_state: str, expect=(), cli
     """
     assert_browser_installed()
     deadline = time.time() + 240  # app container can lag the front door, esp. agents
-    status, html, final_url = 0, "", ""
+    status, html, final_url, visible = 0, "", "", ""
     while True:
-        status, html, final_url = _browser_load(storage_state, f"{app_url}/", expect, click)
+        status, html, final_url, visible = _browser_load(storage_state, f"{app_url}/", expect, click)
         if looks_like_login_page(html, final_url):
             raise RuntimeError(
                 "app redirected to SSO login — storageState invalid/expired "
@@ -390,7 +406,7 @@ def verify_serving(verify: str, app_url: str, storage_state: str, expect=(), cli
         # html: `expect` is the app's own content. obo: `expect` is a success signal
         # that renders ONLY if the forwarded user token's downstream call succeeded
         # — so a token-less/403 render (header only, then an exception) can't pass.
-        assert_html_rendered(html, expect)
+        assert_html_rendered(html, expect, visible_text=visible)
     elif verify == "spa":
         assets = parse_spa_assets(html, app_url)
         assert assets, f"No JS/CSS assets referenced by / (broken build?): {html[:300]}"
@@ -777,7 +793,7 @@ def test_crash_diagnostics_deployed(lang, rel, stack_marker, val_cfg, shared_app
     )
     assert url, "no app url to read /logz from"
 
-    _, logz, _ = _browser_load(str(storage_state), f"{url}/logz", expect=[CRASH_CANARY])
+    _, logz, _, _ = _browser_load(str(storage_state), f"{url}/logz", expect=[CRASH_CANARY])
     # Log a short evidence snippet around the marker (proof the traceback reached
     # the log stream; useful for the run log / PR description).
     _idx = logz.find(CRASH_CANARY)

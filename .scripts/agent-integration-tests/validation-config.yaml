@@ -144,7 +144,15 @@ templates:
     replace:
       "{ path: '/', element: <HomePage /> }": "{ path: '/', element: <FilesPage /> }, { path: '/home', element: <HomePage /> }"
   appkit-genie: { verify: obo }
-  appkit-lakebase: { verify: obo }
+  # Not OBO: the todo routes use the app's service-principal Lakebase connection and filter
+  # rows by the signed-in user ID (app-level scoping; see the README). "Showing your todos."
+  # renders only after the list fetch succeeded (LakebasePage: !loading && !error), so it
+  # fails on a 401 or 500. The root is swapped to the Lakebase page; HomePage moves to /home.
+  appkit-lakebase:
+    verify: html
+    expect: "Showing your todos."
+    replace:
+      "{ path: '/', element: <HomePage /> }": "{ path: '/', element: <LakebasePage /> }, { path: '/home', element: <HomePage /> }"
   # Same serving mechanism as appkit-all-in-one (see above).
   appkit-serving:
     verify: obo

@@ -1,9 +1,10 @@
 """
 Multi-agent orchestrator template.
 
-!! CONFIGURATION REQUIRED !!
-This template is NOT ready to run out of the box. You must configure the
-placeholder values below before running. Search for "TODO:" to find all
+!! SUBAGENTS NOT CONFIGURED !!
+The app starts with no subagents, but until you enable at least one entry in
+SUBAGENTS below, every request gets a setup message instead of an answer. To
+enable one, replace its placeholder values. Search for "TODO:" to find all
 values that need to be set.
 
 This agent demonstrates querying multiple backends from a single orchestrator:
@@ -23,6 +24,7 @@ import logging
 import os
 from contextlib import AsyncExitStack
 from typing import AsyncGenerator
+from uuid import uuid4
 
 import mlflow
 from agents import Agent, Runner, function_tool, set_default_openai_api, set_default_openai_client
@@ -34,6 +36,8 @@ from mlflow.types.responses import (
     ResponsesAgentRequest,
     ResponsesAgentResponse,
     ResponsesAgentStreamEvent,
+    create_text_delta,
+    create_text_output_item,
 )
 
 from agent_server.history import normalize_history_items
@@ -65,7 +69,8 @@ print(f"Agent model: {LLM_MODEL} (from {'LLM_MODEL' if os.getenv('LLM_MODEL') el
 # ---------------------------------------------------------------------------
 
 SUBAGENTS = [
-    # Uncomment and configure the subagents you need. You must enable at least one.
+    # Uncomment and configure the subagents you need. Until at least one is enabled,
+    # requests get NO_SUBAGENTS_MESSAGE instead of an answer.
     #
     # {
     #     "name": "genie",
@@ -107,9 +112,13 @@ SUBAGENTS = [
     # },
 ]
 
-assert SUBAGENTS, (
-    "Configure at least one subagent in SUBAGENTS above. "
-    "Uncomment an entry and replace placeholder values. See README.md."
+# Returned instead of calling the model when SUBAGENTS is empty (see the handlers below).
+NO_SUBAGENTS_MESSAGE = (
+    "This orchestrator has no subagents configured, so it has nothing to answer your question "
+    "with yet. To set one up, open `agent_server/agent.py`, uncomment an entry in the `SUBAGENTS` "
+    "list (or add your own) and replace its placeholder values. Then add the same resource to "
+    "`databricks.yml` so the app can access it, restart the app, and try again. "
+    "See the Configuration section of README.md for details."
 )
 
 # ---------------------------------------------------------------------------
@@ -123,6 +132,12 @@ set_trace_processors([])  # only use mlflow for trace processing
 mlflow.openai.autolog()
 logging.getLogger("mlflow.utils.autologging_utils").setLevel(logging.ERROR)
 logger = logging.getLogger(__name__)
+if not SUBAGENTS:
+    logger.warning(
+        "No subagents are configured in SUBAGENTS (agent_server/agent.py). The app is starting, "
+        "but every request will get a setup message instead of an answer. "
+        "See the Configuration section of README.md."
+    )
 
 # Async client used inside tool functions to query other agents / endpoints
 _tool_client = AsyncDatabricksOpenAI()
@@ -241,6 +256,9 @@ def create_orchestrator_agent(
 async def invoke_handler(request: ResponsesAgentRequest) -> ResponsesAgentResponse:
     if session_id := get_session_id(request):
         mlflow.update_current_trace(metadata={"mlflow.trace.session": session_id})
+    if not SUBAGENTS:
+        item_id = str(uuid4())
+        return ResponsesAgentResponse(output=[create_text_output_item(NO_SUBAGENTS_MESSAGE, item_id)])
     # Optionally use the user's workspace client for on-behalf-of authentication
     # user_workspace_client = get_user_workspace_client()
     async with AsyncExitStack() as stack:
@@ -255,6 +273,14 @@ async def invoke_handler(request: ResponsesAgentRequest) -> ResponsesAgentRespon
 async def stream_handler(request: ResponsesAgentRequest) -> AsyncGenerator[ResponsesAgentStreamEvent, None]:
     if session_id := get_session_id(request):
         mlflow.update_current_trace(metadata={"mlflow.trace.session": session_id})
+    if not SUBAGENTS:
+        item_id = str(uuid4())
+        yield ResponsesAgentStreamEvent(**create_text_delta(NO_SUBAGENTS_MESSAGE, item_id))
+        yield ResponsesAgentStreamEvent(
+            type="response.output_item.done",
+            item=create_text_output_item(NO_SUBAGENTS_MESSAGE, item_id),
+        )
+        return
     # Optionally use the user's workspace client for on-behalf-of authentication
     # user_workspace_client = get_user_workspace_client()
     async with AsyncExitStack() as stack:

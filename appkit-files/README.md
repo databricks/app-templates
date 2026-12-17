@@ -21,9 +21,9 @@ Each user who uses the app needs these grants on the volume, plus `USE CATALOG` 
 A user without these grants sees an error on the Files page instead of the volume contents.
 
 The app requests the `files.files` user API scope (`user_api_scopes` in `databricks.yml` and
-`manifest.yaml`). Databricks fixes an app's user scopes when the app is created, so an app
-created without `files.files` cannot get it later. Recreate the app if it was deployed before
-this change.
+`manifest.yaml`). If your app was deployed before this change, add the scope (redeploy the bundle,
+or add it in the app's settings). It reaches the user's token after about 10 minutes, once each
+user accepts the updated consent screen.
 
 The app's service principal still needs the volume binding (`WRITE_VOLUME` in `databricks.yml`)
 so the app can start. That binding does not grant file access to users.

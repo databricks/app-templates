@@ -1,8 +1,9 @@
 import { z } from 'zod';
 import type { Application, Request } from 'express';
-import { AuthenticationError, sql } from '@databricks/appkit';
+import { sql } from '@databricks/appkit';
 import { applyEdits, MAX_EDITS, MAX_PATH_LENGTH, MAX_VALUE_LENGTH } from '../apply-edit';
 import { hasEditableValues } from '../../shared/walk';
+import { explain, setupHelp, setupTemplate, type Column, type SetupHelp, type Tables } from '../first-run';
 
 /**
  * Every SQL statement the app runs.
@@ -35,7 +36,7 @@ const QUALIFIED_NAME = /^[A-Za-z0-9_]+\.[A-Za-z0-9_]+\.[A-Za-z0-9_]+$/;
 const QUEUE_LIMIT = 1000;
 
 /** One env var names the input; the two outputs follow by convention. */
-function tables() {
+function tables(): Tables | null {
   const input = process.env.INPUT_TABLE;
   if (!input || !QUALIFIED_NAME.test(input)) return null;
   return { input, log: `${input}_approved_log`, approved: `${input}_approved` };
@@ -54,62 +55,6 @@ const ApproveBody = z.object({
       message: `At most ${MAX_EDITS} edits per approval`,
     }),
 });
-
-/**
- * Turn the two first-run failures into something a user can act on. Both are
- * common: `INPUT_TABLE` still holds the placeholder from app.yaml, or the input
- * table exists but `npm run setup` has not created the two output objects.
- */
-function explain(err: unknown, t: { input: string; log: string; approved: string }): { status: number; error: string } {
-  const message = err instanceof Error ? err.message : String(err);
-
-  if (err instanceof AuthenticationError || /x-forwarded-access-token|missing token/i.test(message)) {
-    return {
-      status: 401,
-      error: 'Your session has no forwarded user token. Reload the app to sign in again.',
-    };
-  }
-
-  if (/TABLE_OR_VIEW_NOT_FOUND|cannot be found|does not exist/i.test(message)) {
-    // Name the object the error is actually about: the log and the view are
-    // created together by setup, the input table is the user's own.
-    if (message.includes(t.log)) {
-      return {
-        status: 500,
-        error: `${t.log} does not exist. Run \`npm run setup\` to create the approval log and view for ${t.input}.`,
-      };
-    }
-    if (message.includes(t.approved)) {
-      return {
-        status: 500,
-        error: `${t.approved} does not exist. Run \`npm run setup\` to create the approval log and view for ${t.input}.`,
-      };
-    }
-    return {
-      status: 500,
-      error: `${t.input} does not exist. Point INPUT_TABLE at a table with an id column and a VARIANT response column.`,
-    };
-  }
-
-  if (/PERMISSION_DENIED|does not have permission|INSUFFICIENT_PERMISSIONS/i.test(message)) {
-    // Which grant is missing depends on the statement that failed, so name the
-    // object in the error rather than always blaming INPUT_TABLE.
-    const object = [t.log, t.approved, t.input].find((name) => message.includes(name));
-    const needed =
-      object === t.log
-        ? `MODIFY and SELECT on ${t.log}`
-        : object
-          ? `SELECT on ${object}`
-          : `CAN USE on the SQL warehouse, and SELECT on ${t.input}`;
-    return {
-      status: 403,
-      error: `You are missing ${needed}. Queries run as the signed-in user, so Unity Catalog grants apply to you, not to the app.`,
-    };
-  }
-
-  // Anything else: the detail is in the server log, not in the response.
-  return { status: 500, error: 'The query failed. Check the app logs for the details.' };
-}
 
 /** What `asUser(req)` returns: plugins scoped to the caller. It has no `asUser` of its own. */
 interface UserScopedAnalytics {
@@ -164,6 +109,39 @@ function approverOf(req: Request): string | null {
   return process.env.NODE_ENV === 'development' ? 'local-dev@localhost' : null;
 }
 
+/**
+ * The setup SQL for a missing log or view, shaped by the input's columns. Read
+ * from information_schema as the signed-in user, so it sees exactly what they
+ * can; nothing here creates anything.
+ */
+async function describeSetup(asUser: () => UserScopedAnalytics, t: Tables): Promise<SetupHelp> {
+  const template = setupTemplate();
+  if (!template) return { kind: 'unknown' };
+  const [catalog, schema, table] = t.input.split('.');
+  // Never throws: it runs inside a route's catch block, so anything escaping
+  // here would leave the request without a response. That includes `asUser`,
+  // which throws when the forwarded token is missing.
+  try {
+    const user = asUser();
+    // The catalog is an identifier, so it can't be a parameter. QUALIFIED_NAME
+    // already limits it to letters, digits and underscores.
+    const result = await user.analytics.query(
+      `
+      SELECT column_name AS name, data_type AS type
+      FROM \`${catalog}\`.information_schema.columns
+      WHERE table_schema = lower(:schema) AND table_name = lower(:table)
+      ORDER BY ordinal_position
+    `,
+      { schema: sql.string(schema), table: sql.string(table) }
+    );
+    const columns: Column[] = rows(result).map((r) => ({ name: String(r.name), type: String(r.type) }));
+    return setupHelp(t.input, columns, template);
+  } catch (err) {
+    console.error('Failed to read the input columns:', err);
+    return { kind: 'unknown' };
+  }
+}
+
 export function setupReviewRoutes(appkit: AppKitWithAnalytics) {
   appkit.server.extend((app) => {
     /** Review queue: every document, pending first. */
@@ -187,8 +165,11 @@ export function setupReviewRoutes(appkit: AppKitWithAnalytics) {
         res.json(rows(result));
       } catch (err) {
         console.error('Failed to list documents:', err);
-        const { status, error } = explain(err, t);
-        res.status(status).json({ error });
+        const { status, error, needsSetup } = explain(err, t);
+        // The queue is the first call a fresh install makes, so it is the one
+        // that carries the setup SQL.
+        const setup = needsSetup ? await describeSetup(() => appkit.asUser(req), t) : undefined;
+        res.status(status).json({ error, setup });
       }
     });
 

@@ -1,5 +1,6 @@
 import { useState } from 'react';
 import { labelFor, type Field, VOLUME_KEY } from './lib';
+import { NoPageImage } from './NoPageImage';
 
 /** Citations are shared: several values usually cite one region. */
 function boxesForPage(fields: Field[], page: number | null) {
@@ -19,11 +20,7 @@ export function PageViewer({ fields, selected }: Props) {
   const [size, setSize] = useState<{ w: number; h: number } | null>(null);
 
   if (!selected?.image_file) {
-    return (
-      <div className="flex-1 flex items-center justify-center text-sm text-muted-foreground">
-        No page image for this document.
-      </div>
-    );
+    return <NoPageImage hasValues={fields.length > 0} />;
   }
 
   const page = selected.page_id;

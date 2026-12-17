@@ -1,6 +1,7 @@
 import { useState } from 'react';
 import { Badge } from '@databricks/appkit-ui/react';
 import { BANDS, bandOf, hexOf, labelFor, needsAttention, VOLUME_KEY, type Field } from './lib';
+import { NoPageImage } from './NoPageImage';
 
 /** Several values usually cite one region, so boxes are grouped by coordinate. */
 function groupByPage(fields: Field[]) {
@@ -75,11 +76,7 @@ export function OverviewPages({ fields, onSelect }: { fields: Field[]; onSelect:
   if (!pages.length) {
     const image = fields.find((f) => f.image_file)?.image_file;
     if (!image) {
-      return (
-        <div className="flex flex-1 items-center justify-center text-sm text-muted-foreground">
-          This output references no page image.
-        </div>
-      );
+      return <NoPageImage hasValues={fields.length > 0} />;
     }
     return (
       <div className="flex-1 overflow-auto bg-muted/30 p-4">

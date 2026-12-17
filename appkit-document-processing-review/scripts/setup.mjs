@@ -39,10 +39,23 @@ for (const statement of statements) {
   args.push('--json', JSON.stringify({ warehouse_id: warehouse, statement, wait_timeout: '50s' }));
   const out = execFileSync('databricks', args, { encoding: 'utf8' });
   const { status } = JSON.parse(out);
-  const name = statement.match(/CREATE (?:OR REPLACE )?(TABLE|VIEW)[^(]*?([\w.]+)[\s(]/i);
-  console.log(`${status.state}  ${name ? name[1] + ' ' + name[2] : 'statement'}`);
+  // Matched with comment lines removed, since a comment can quote a CREATE, and
+  // with `IF NOT EXISTS` skipped explicitly, since otherwise `IF` is read as the name.
+  const name = statement
+    .replace(/^\s*--.*$/gm, '')
+    .match(/CREATE (?:OR REPLACE )?(TABLE|VIEW) (?:IF NOT EXISTS )?([\w.]+)/i);
+  console.log(`${status.state}  ${name ? name[1] + ' ' + name[2] : `check ${input}`}`);
   if (status.state !== 'SUCCEEDED') {
     console.error(JSON.stringify(status.error ?? status, null, 2));
+    // The input check is the only statement that is not a CREATE. Only a
+    // column or type error means the columns are wrong; anything else (a grant,
+    // a missing table, a warehouse still starting) is shown above as it is.
+    if (!name && /UNRESOLVED_COLUMN|DATATYPE_MISMATCH/.test(status.error?.message ?? '')) {
+      console.error(
+        `\n${input} needs an \`id\` column and a VARIANT \`response\` column. Point INPUT_TABLE at a view that renames yours:\n` +
+          `  CREATE VIEW ${input}_review AS SELECT <key column> AS id, <VARIANT column> AS response FROM ${input}`
+      );
+    }
     process.exit(1);
   }
 }

@@ -11,6 +11,14 @@
 -- ai_extract, ai_parse_document or ai_classify, used as returned. The app
 -- discovers the shape at runtime.
 
+-- 0. Check the input before creating anything. Reads no rows. Fails if
+-- <INPUT_TABLE> has no `id` column (the error lists the columns it does have) or
+-- if `response` is not a VARIANT, so a mismatched input never leaves a log
+-- without its view. To review a table with other column names, create a view
+-- that renames them, then point INPUT_TABLE at <INPUT_TABLE>_review and rerun:
+--   CREATE VIEW <INPUT_TABLE>_review AS SELECT <key column> AS id, <VARIANT column> AS response FROM <INPUT_TABLE>
+SELECT id, schema_of_variant(response) AS response_type FROM <INPUT_TABLE> LIMIT 0;
+
 -- 1. Approval log. One row per document per approver per approval, append-only,
 -- so a re-approval adds a row and the full sequence is preserved.
 --

@@ -4,6 +4,7 @@ import { DocumentList } from './DocumentList';
 import { OverviewBox, OverviewPages } from './Overview';
 import { PageViewer } from './PageViewer';
 import { FieldList } from './FieldList';
+import { FirstRunPanel, type SetupHelp } from './FirstRunPanel';
 import { shortLabels, type Document, type Field, type FieldMeta } from './lib';
 import { walk, valuesByPath } from '../../../../shared/walk';
 
@@ -26,7 +27,7 @@ const asBool = (v: unknown) => v === true || String(v) === 'true';
 
 export function ReviewPage() {
   const [documents, setDocuments] = useState<Document[]>([]);
-  const [queueError, setQueueError] = useState<string | null>(null);
+  const [queueError, setQueueError] = useState<{ error: string; setup?: SetupHelp } | null>(null);
   const [loadingQueue, setLoadingQueue] = useState(true);
 
   const [docId, setDocId] = useState<string>();
@@ -45,8 +46,12 @@ export function ReviewPage() {
     setLoadingQueue(true);
     try {
       const res = await fetch('/api/documents');
-      const body = (await res.json()) as DocRow[] | { error?: string };
-      if (!res.ok) throw new Error((body as { error?: string }).error ?? `HTTP ${res.status}`);
+      const body = (await res.json()) as DocRow[] | { error?: string; setup?: SetupHelp };
+      if (!res.ok) {
+        const failure = body as { error?: string; setup?: SetupHelp };
+        setQueueError({ error: failure.error ?? `HTTP ${res.status}`, setup: failure.setup });
+        return;
+      }
       setDocuments(
         (body as DocRow[]).map((r) => ({
           id: String(r.id),
@@ -57,7 +62,7 @@ export function ReviewPage() {
       );
       setQueueError(null);
     } catch (err) {
-      setQueueError(err instanceof Error ? err.message : 'Failed to load the queue');
+      setQueueError({ error: err instanceof Error ? err.message : 'Failed to load the queue' });
     } finally {
       setLoadingQueue(false);
     }
@@ -203,17 +208,7 @@ export function ReviewPage() {
     }
   };
 
-  if (queueError) {
-    return (
-      <div className="rounded-md bg-destructive/10 p-4 text-sm text-destructive">
-        <p className="font-semibold">{queueError}</p>
-        <p className="mt-1 text-xs">
-          Set <code>INPUT_TABLE</code> to your <code>catalog.schema.table</code>, then run <code>npm run setup</code> to
-          create the approval log and view.
-        </p>
-      </div>
-    );
-  }
+  if (queueError) return <FirstRunPanel error={queueError.error} setup={queueError.setup} />;
   if (loadingQueue) return <Skeleton className="h-96 w-full" />;
 
   const pendingCount = documents.filter((d) => !d.approved && !(d.id in approvedAt)).length;

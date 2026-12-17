@@ -3,8 +3,15 @@ import { useServingInvoke } from '@databricks/appkit-ui/react';
 // import { useServingStream } from '@databricks/appkit-ui/react';
 import { useState } from 'react';
 
+// Some models (e.g. Claude with reasoning) return `content` as a list of parts,
+// such as { type: 'reasoning', summary: [...] } followed by { type: 'text', text }.
+interface ContentPart {
+  type?: string;
+  text?: string;
+}
+
 interface ChatChoice {
-  message?: { content?: string };
+  message?: { content?: string | ContentPart[] };
 }
 
 interface ChatResponse {
@@ -12,8 +19,16 @@ interface ChatResponse {
 }
 
 function extractContent(data: unknown): string {
-  const resp = data as ChatResponse;
-  return resp?.choices?.[0]?.message?.content ?? JSON.stringify(data);
+  const content = (data as ChatResponse)?.choices?.[0]?.message?.content;
+  if (typeof content === 'string') return content;
+  if (Array.isArray(content)) {
+    // Show only the answer text; skip reasoning parts.
+    return content
+      .filter((part) => part?.type === 'text' && typeof part.text === 'string')
+      .map((part) => part.text)
+      .join('');
+  }
+  return JSON.stringify(data);
 }
 
 const MAX_MESSAGE_LENGTH = 4000;

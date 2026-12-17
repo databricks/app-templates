@@ -163,6 +163,65 @@ def _count_json_values(data, limit: int) -> int:
     return count
 
 
+# Clients resend the whole conversation on every turn, and images are sent inline, so
+# images in older turns are replaced with text before the size and value limits apply.
+# Images in the latest IMAGE_TURNS_KEPT user turns are kept.
+IMAGE_TURNS_KEPT = 2
+
+
+def _is_image_part(part) -> bool:
+    """Return True for the image parts the templates accept: ``input_image`` and an
+    ``input_file`` holding an image data URL (the Agents SDK turns both into images)."""
+    if not isinstance(part, dict):
+        return False
+    if part.get("type") == "input_image":
+        return True
+    if part.get("type") != "input_file":
+        return False
+    file_data = part.get("file_data")
+    return isinstance(file_data, str) and file_data.startswith("data:image/")
+
+
+def _omit_images(parts: list) -> bool:
+    """Replace image parts in ``parts`` with text, in place. Return True if any were replaced."""
+    changed = False
+    for index, part in enumerate(parts):
+        if _is_image_part(part):
+            parts[index] = {"type": "input_text", "text": "[image omitted]"}
+            changed = True
+    return changed
+
+
+def omit_old_images(data: dict) -> bool:
+    """Replace images in ``data["input"]`` before the latest ``IMAGE_TURNS_KEPT`` user turns.
+
+    Only image parts change: message content lists and tool-output lists are scanned for
+    them, and text, roles and tool-call items are kept as they are. Returns True if any
+    image was replaced.
+    """
+    items = data.get("input")
+    if not isinstance(items, list):
+        return False
+    user_turns = [
+        index
+        for index, item in enumerate(items)
+        if isinstance(item, dict) and item.get("role") == "user"
+    ]
+    if len(user_turns) <= IMAGE_TURNS_KEPT:
+        return False
+    changed = False
+    for item in items[: user_turns[-IMAGE_TURNS_KEPT]]:
+        if not isinstance(item, dict):
+            continue
+        content = item.get("content")
+        if isinstance(content, list):
+            changed |= _omit_images(content)
+        output = item.get("output")
+        if item.get("type") == "function_call_output" and isinstance(output, list):
+            changed |= _omit_images(output)
+    return changed
+
+
 class RequestValidationMiddleware:
     """Return 400 for POST /invocations and /responses bodies that ``validate`` rejects.
 
@@ -171,6 +230,11 @@ class RequestValidationMiddleware:
     Bodies over ``MAX_BODY_BYTES`` get a 413 before they are fully read, and bodies that
     aren't a JSON object (including JSON nested too deeply to parse) or hold more than
     ``MAX_JSON_VALUES`` values get a 400.
+    The raw body is checked against ``MAX_BODY_BYTES`` first. After parsing, images in all
+    but the latest ``IMAGE_TURNS_KEPT`` user turns are replaced with text
+    (``omit_old_images``). The trimmed JSON is then checked against ``MAX_BODY_BYTES`` (413
+    if still too large) and ``MAX_JSON_VALUES``, and the app receives it with a matching
+    ``Content-Length``.
     ``validate`` receives the parsed JSON body and raises ``ValueError`` to reject it.
     """
 
@@ -215,6 +279,26 @@ class RequestValidationMiddleware:
         if not isinstance(data, dict):
             response = JSONResponse({"detail": "Request body must be a JSON object."}, status_code=400)
             return await response(scope, receive, send)
+        if omit_old_images(data):
+            body = json.dumps(data, separators=(",", ":")).encode()
+            if len(body) > MAX_BODY_BYTES:
+                still_too_large = JSONResponse(
+                    {
+                        "detail": (
+                            f"Request body is still too large (limit {MAX_BODY_BYTES} bytes) "
+                            "after omitting images from earlier turns."
+                        )
+                    },
+                    status_code=413,
+                )
+                return await still_too_large(scope, receive, send)
+            scope = {
+                **scope,
+                "headers": [
+                    (name, str(len(body)).encode() if name == b"content-length" else value)
+                    for name, value in scope["headers"]
+                ],
+            }
         if _count_json_values(data, MAX_JSON_VALUES) > MAX_JSON_VALUES:
             response = JSONResponse(
                 {"detail": f"Request body has too many JSON values (limit {MAX_JSON_VALUES})."},

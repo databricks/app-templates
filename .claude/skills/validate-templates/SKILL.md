@@ -155,9 +155,14 @@ that are **not** template bugs:
   once it declares a success-signal `expect` (plus `mcp_calls` for an MCP server);
   until then it's reported skipped. Wire it up rather than treating the skip as
   coverage.
-- **DAB-only** — templates with no `app.yaml` (databricks.yml only) are skipped:
-  the shared-app source deploy can't set their run command. Validate them with
-  `databricks bundle deploy` instead.
+- **Bundle-only templates** (no `app.yaml`, only `databricks.yml`) are deployed like
+  any other: the harness synthesizes an `app.yaml` from `resources.apps.<key>.config`
+  (`command`, and each env entry's `value` or `value_from` → `valueFrom`) in the
+  deploy copy only, logs it, and labels the report's Mode column
+  `deploy (app.yaml synthesized)`. The template's `replace` runs afterwards, so
+  `valueFrom: llm-endpoint` → `serving-endpoint` works as for other agents. A
+  `${...}` interpolation or an env entry without exactly one of `value`/`value_from`
+  fails the template with a message naming the field.
 - **Needs config** — e.g. a UC connection the shared app doesn't have.
 
 A `verify: html` failure that reaches a 502 after the ~240s retry means the app

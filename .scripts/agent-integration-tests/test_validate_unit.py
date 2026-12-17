@@ -548,6 +548,79 @@ def test_app_yaml_from_bundle():
     assert app_yaml_from_bundle("resources: {apps: {a: {config: {env: []}}}}\n") is None
 
 
+_BUNDLE_HEAD = (
+    "resources:\n  apps:\n    app:\n      config:\n"
+    "        command: [\"uv\", \"run\", \"start-app\"]\n"
+)
+
+
+def test_app_yaml_from_bundle_maps_command_env_and_value_from():
+    text = _BUNDLE_HEAD + (
+        "        env:\n"
+        "          - {name: PLAIN, value: x}\n"
+        "          - {name: NUMBER, value: 300}\n"
+        "          - {name: FLAG, value: true}\n"
+        "          - {name: EXPERIMENT, value_from: experiment}\n"
+        "          - {name: MODEL, value_from: llm-endpoint}\n"
+    )
+    out = _yaml.safe_load(app_yaml_from_bundle(text))
+    assert out["command"] == ["uv", "run", "start-app"]
+    assert out["env"] == [
+        {"name": "PLAIN", "value": "x"},
+        {"name": "NUMBER", "value": "300"},  # app.yaml env values are strings
+        {"name": "FLAG", "value": "true"},
+        {"name": "EXPERIMENT", "valueFrom": "experiment"},
+        {"name": "MODEL", "valueFrom": "llm-endpoint"},
+    ]
+
+
+def test_app_yaml_from_bundle_rejects_interpolations():
+    import pytest
+
+    cases = {
+        "command": _BUNDLE_HEAD.replace('"start-app"', '"${var.cmd}"'),
+        "env[0].value": _BUNDLE_HEAD + "        env:\n          - {name: A, value: '${var.x}'}\n",
+        "env[0].value_from": _BUNDLE_HEAD + "        env:\n          - {name: A, value_from: '${resources.apps.app.id}'}\n",
+    }
+    for where, text in cases.items():
+        with pytest.raises(ValueError, match="bundle interpolation") as err:
+            app_yaml_from_bundle(text)
+        assert where in str(err.value), where
+
+
+def test_app_yaml_from_bundle_rejects_bad_env_and_multi_app():
+    import pytest
+
+    both = _BUNDLE_HEAD + "        env:\n          - {name: A, value: '1', value_from: b}\n"
+    with pytest.raises(ValueError, match="exactly one of"):
+        app_yaml_from_bundle(both)
+    two = (
+        "resources:\n  apps:\n    a:\n      config: {command: [x]}\n"
+        "    b:\n      config: {command: [y]}\n"
+    )
+    with pytest.raises(ValueError, match="2 apps"):
+        app_yaml_from_bundle(two)
+
+
+def test_bundle_only_template_gets_synthesized_app_yaml_with_replace(tmp_path):
+    """Real bundle-only template: the synthesized app.yaml maps `llm-endpoint` to the
+    shared app's `serving-endpoint` once the validation-config `replace` is applied."""
+    from validate_templates import apply_replacements, prepare_source
+
+    name = "agent-openai-agents-sdk-multiagent"
+    src = prepare_source(name, tmp_path)
+    app_yaml = _yaml.safe_load((src / "app.yaml").read_text())
+    assert app_yaml["command"] == ["uv", "run", "start-app"]
+    assert {"name": "MLFLOW_EXPERIMENT_ID", "valueFrom": "experiment"} in app_yaml["env"]
+    assert {"name": "LLM_MODEL", "valueFrom": "llm-endpoint"} in app_yaml["env"]
+
+    cfg = load_validation_config(DEFAULT_CONFIG_PATH, resolve_workspace_root=False)
+    tmpl = next(t for t in cfg.templates if t.name == name)
+    apply_replacements(src, tmpl.replace)
+    app_yaml = _yaml.safe_load((src / "app.yaml").read_text())
+    assert {"name": "LLM_MODEL", "valueFrom": "serving-endpoint"} in app_yaml["env"]
+
+
 def test_evaluate_scan_modes():
     from validate_transforms import evaluate_scan
 

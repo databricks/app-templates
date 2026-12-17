@@ -12,9 +12,20 @@ exactly that.) Built with [AppKit](https://developers.databricks.com/docs/appkit
 
 ## What it can review
 
-Any table with `id STRING` and a `response VARIANT` holding AI function output.
-Confidence and evidence are optional, so a function that provides neither still
+Any table or view with an `id` column and a `response VARIANT` column holding AI function
+output. Confidence and evidence are optional, so a function that provides neither still
 gives an editable, approvable form.
+
+- **A Lakeflow AI Function task's output table works as is**: the task writes `id`,
+  `response` and `error`, and the app ignores `error`.
+- **A table with other column names** needs a view that renames them, for example
+  `CREATE VIEW my.schema.extracted_review AS SELECT path AS id, extracted AS response FROM my.schema.extracted`.
+  Point `INPUT_TABLE` at the view. If the columns don't match, the app shows this view
+  for your table, and setup stops before creating anything.
+
+`response` is the column holding the function's whole return value. `ai_extract` and
+`ai_classify` return a VARIANT with a `response` key of their own, so their values sit at
+`response:response`; `ai_parse_document` has no such key.
 
 Values are read from the variant's `response` key, or from `document.elements` for
 `ai_parse_document`. A variant with neither has nothing to review and can't be approved,
@@ -110,6 +121,10 @@ CREATE OR REPLACE TABLE my.schema.extracted AS
 SELECT id, ai_extract(...) AS response FROM my.schema.parsed;
 ```
 
+Or use a Lakeflow AI Function task for each step: its output tables already have `id` and
+`response`. For page images, set `image_output_path` on the parse task's
+`ai_parse_document` settings; that field is in the Jobs API but not in the task UI.
+
 **Grants.** Two different roles:
 
 | Role                     | Needs                                                                                                                                                                                 |
@@ -117,21 +132,27 @@ SELECT id, ai_extract(...) AS response FROM my.schema.parsed;
 | whoever runs setup, once | `CREATE TABLE` on the schema (this covers views - there is no `CREATE VIEW` privilege), plus `USE CATALOG` and `USE SCHEMA`                                                           |
 | every reviewer           | `CAN USE` on the SQL warehouse; `SELECT` on `INPUT_TABLE` and `INPUT_TABLE_approved`; `MODIFY` **and** `SELECT` on `INPUT_TABLE_approved_log`; `READ VOLUME` on the page-image volume |
 
-**App.** Node 22+, Databricks CLI, and the app created with user authorization scopes
-`sql` and `files.files` - **scopes are fixed at creation and cannot be added later**.
+**App.** User authorization scopes `sql` and `files`. Node 22+ and the Databricks CLI only
+if you develop locally or run `npm run setup`.
 
 ## Setup
 
-1. Create the app with the two scopes above and bind the resources: SQL warehouse as
-   `sql-warehouse`, page-image volume as `files`. Images load from the full `image_uri` the
-   output recorded, so they can be in any folder of that volume, but not in another volume.
-2. Set `INPUT_TABLE` in `app.yaml` to your `catalog.schema.table`. The two output
-   objects are derived from it by name, so there is nothing else to configure.
-3. Create them: `npm run setup`, which reads `INPUT_TABLE`,
-   `DATABRICKS_WAREHOUSE_ID` and `DATABRICKS_CONFIG_PROFILE` from `.env` (or the
-   environment), or run the two statements in
-   [`setup/setup.sql`](setup/setup.sql) yourself. It runs as **you**, not as the
-   app, so the app never needs `CREATE` on your schema.
+1. Create the app with the two scopes above and bind three resources: the SQL warehouse as
+   `sql-warehouse`, the page-image volume as `files`, and your AI function output as
+   `table`. The gallery installer asks for all three. If you create a custom app from Git
+   instead, the UI names a volume resource `volume` by default: rename it to `files`.
+   Images load from the full `image_uri` the output recorded, so they can be in any folder
+   of that volume, but not in another volume.
+2. `app.yaml` reads `INPUT_TABLE` from the `table` resource (`valueFrom: table`), so to review
+   another table, rebind that resource. The two output objects are derived from it by name,
+   so there is nothing else to configure.
+3. Create them. Until they exist, the app shows the setup SQL filled in for the bound table:
+   copy it into the SQL editor and run it. From a local clone, `npm run setup` runs the same
+   file, reading `INPUT_TABLE`, `DATABRICKS_WAREHOUSE_ID` and `DATABRICKS_CONFIG_PROFILE` from
+   `.env` (or the environment). Either way it is [`setup/setup.sql`](setup/setup.sql), and it
+   runs as **you**, not as the app, so the app never needs `CREATE` on your schema. Its first
+   statement checks the input's columns and reads no rows, so a mismatched input fails
+   before anything is created.
 
 ```bash
 npm install
@@ -161,8 +182,16 @@ has no proxy to supply.
   server accept a string or an object; asserting either one fails silently.
 - **Shape discovery runs in TypeScript** (`shared/walk.ts`, used by client and server), not SQL -
   recursion over arbitrary VARIANT is awkward in SQL, and payloads are small (20 KB for
-  a page of parse output). Unit tests pin the three shapes, the volume policy and the
-  edit validation.
+  a page of parse output). Unit tests pin the three shapes, the volume policy, the
+  edit validation and the first-run messages.
+- **First-run errors name the right object** (`server/first-run.ts`). Spark quotes every part
+  of a name (`` `cat`.`schema`.`table` ``) and Unity Catalog reports names in lower case, so
+  names are compared with backticks removed, case-insensitively. When the log or view is
+  missing, the server reads the input's columns from `information_schema` as the signed-in
+  user and returns either the filled-in setup SQL or the renaming view; it never runs either.
+  Unity Catalog reports an object you can't access the same way as one that doesn't exist,
+  so these messages say "or you can't access it", and the panel tells a reviewer to ask for
+  grants rather than re-run setup someone already ran.
 - **Numbers use `type="text"`**: a native number input coerces DECIMAL to float, turning
   `109303.32` into `109303.3203125`.
 - **Bbox colours are fixed hex, not theme tokens** - they sit on an always-white page image.

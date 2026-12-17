@@ -100,6 +100,7 @@ DIAGNOSTICS_PY_TARGETS = {
     "shiny-hello-world-app": ".",
     "shiny-chatbot-app": ".",
     "shiny-data-app": ".",
+    "mlflow-review-app": ".",
     "mcp-server-hello-world": "server",
     "nodejs-fastapi-hello-world-app": "backend",
 }

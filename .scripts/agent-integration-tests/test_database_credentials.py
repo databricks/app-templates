@@ -94,9 +94,9 @@ def test_api_failure_does_not_cache_workspace_token(database_app, monkeypatch):
         monkeypatch.setattr(app.st, "error", lambda message: None)
         monkeypatch.setattr(app.st, "stop", mock.Mock(side_effect=RuntimeError("stopped")))
         with pytest.raises(RuntimeError, match="stopped"):
-            app.refresh_oauth_token()
+            app.refresh_lakebase_credential()
     else:
-        assert app.refresh_oauth_token() is False
+        assert app.refresh_lakebase_credential() is False
     assert app.postgres_password is None
     assert app.last_password_refresh == 0
     workspace.config.oauth_token.assert_not_called()
@@ -134,3 +134,42 @@ def test_missing_instance_does_not_open_pool(database_app, monkeypatch, pg_host)
         app.get_connection()
     pool_factory.assert_not_called()
     workspace.database.generate_database_credential.assert_not_called()
+
+
+@pytest.mark.parametrize("pg_host", ["EXAMPLE.INVALID", "READ.INVALID"])
+def test_discovery_ignores_dns_case(database_app, monkeypatch, pg_host):
+    app, workspace, pool_factory = database_app
+    monkeypatch.setenv("PGHOST", pg_host)
+    app.get_connection()
+    assert "password=lakebase-first " in pool_factory.call_args.args[0]
+    assert workspace.database.generate_database_credential.call_args.kwargs["instance_names"] == ["bound-instance"]
+
+
+def test_bound_instance_works_without_listing_permission(database_app):
+    app, workspace, pool_factory = database_app
+    app.database_instance_name = "bound-instance"
+    workspace.database.list_database_instances.side_effect = PermissionError("listing forbidden")
+    app.get_connection()
+    assert "password=lakebase-first " in pool_factory.call_args.args[0]
+    workspace.database.list_database_instances.assert_not_called()
+
+
+@pytest.mark.parametrize("template", ["flask-database-app", "dash-database-app", "streamlit-database-app"])
+def test_deployment_config_supplies_bound_instance_name(template):
+    import yaml
+
+    config = yaml.safe_load((REPO_ROOT / template / "app.yaml").read_text())
+    binding = next(env for env in config["env"] if env["name"] == "LAKEBASE_INSTANCE_NAME")
+    assert binding["valueFrom"] == "database"
+
+
+@pytest.mark.parametrize("template", ["e2e-chatbot-app-next", "e2e-chatbot-model-service"])
+def test_chatbot_bundle_supplies_instance_during_build_and_runtime(template):
+    import yaml
+
+    config = yaml.safe_load((REPO_ROOT / template / "databricks.yml").read_text())
+    app = config["resources"]["apps"]["databricks_chatbot"]
+    env = next(env for env in app["config"]["env"] if env["name"] == "LAKEBASE_INSTANCE_NAME")
+    assert env["value"] == "${var.database_instance_name}-${var.resource_name_suffix}"
+    # Optional bindings stay disabled for the default deployment without storage.
+    assert all(resource["name"] != "database" for resource in app["resources"])

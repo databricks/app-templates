@@ -11,7 +11,11 @@ import {
 let cachedCredential: { token: string; expiresAt: number } | null = null;
 let credentialRequest: Promise<string> | null = null;
 
-let cachedInstance: { host: string; name: string } | null = null;
+let cachedInstance: {
+  workspaceHost: string;
+  pgHost: string;
+  name: string;
+} | null = null;
 
 async function getLakebaseInstanceName(
   host: string,
@@ -20,14 +24,17 @@ async function getLakebaseInstanceName(
   if (process.env.LAKEBASE_INSTANCE_NAME) {
     return process.env.LAKEBASE_INSTANCE_NAME;
   }
-  const pgHost = process.env.PGHOST;
+  const pgHost = process.env.PGHOST?.toLowerCase();
   if (!pgHost) {
     throw new Error('PGHOST is required to discover the Lakebase instance');
   }
-  if (cachedInstance?.host === pgHost) {
+  if (
+    cachedInstance?.workspaceHost === host &&
+    cachedInstance.pgHost === pgHost
+  ) {
     return cachedInstance.name;
   }
-  // Resource bindings expose the database host, not the credential's instance name.
+  // Local development can discover the instance when no name is configured.
   let pageToken = '';
   do {
     const query = new URLSearchParams({ page_size: '100' });
@@ -51,11 +58,11 @@ async function getLakebaseInstanceName(
     };
     const instance = page.database_instances?.find(
       (candidate) =>
-        candidate.read_write_dns === pgHost ||
-        candidate.read_only_dns === pgHost,
+        candidate.read_write_dns?.toLowerCase() === pgHost ||
+        candidate.read_only_dns?.toLowerCase() === pgHost,
     );
     if (instance?.name) {
-      cachedInstance = { host: pgHost, name: instance.name };
+      cachedInstance = { workspaceHost: host, pgHost, name: instance.name };
       return instance.name;
     }
     pageToken = page.next_page_token || '';
@@ -101,12 +108,13 @@ async function generateLakebaseToken(): Promise<string> {
     token?: string;
     expiration_time?: string;
   };
-  const expiresAt = Date.parse(credential.expiration_time || '');
-  if (
-    !credential.token ||
-    !Number.isFinite(expiresAt) ||
-    expiresAt <= Date.now()
-  ) {
+  const parsedExpiration = Date.parse(credential.expiration_time || '');
+  // Older API versions may omit expiry or return a format Date.parse cannot read.
+  // Use a short cache lifetime, while still rejecting explicitly expired credentials.
+  const expiresAt = Number.isFinite(parsedExpiration)
+    ? parsedExpiration
+    : Date.now() + 5 * 60_000;
+  if (!credential.token || expiresAt <= Date.now()) {
     throw new Error('Lakebase returned an invalid or expired credential');
   }
   cachedCredential = { token: credential.token, expiresAt };

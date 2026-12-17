@@ -1,1 +1,5 @@
 command: ["streamlit", "run", "server.py"]
+
+env:
+  - name: LAKEBASE_INSTANCE_NAME
+    valueFrom: database

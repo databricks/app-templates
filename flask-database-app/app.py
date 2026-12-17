@@ -29,20 +29,23 @@ last_password_refresh = 0
 connection_pool = None
 database_instance_name = os.getenv("LAKEBASE_INSTANCE_NAME")
 
-def refresh_oauth_token():
-    """Refresh OAuth token if expired."""
+def refresh_lakebase_credential():
+    """Mint a Lakebase database credential when the cached one needs refreshing."""
     global postgres_password, last_password_refresh, database_instance_name
     if postgres_password is None or time.time() - last_password_refresh > 900:
-        print("Refreshing PostgreSQL OAuth token")
+        print("Refreshing Lakebase database credential")
         try:
             if not database_instance_name:
-                # Resource bindings supply PGHOST, but not the instance name required by credentials.
-                pg_host = os.getenv("PGHOST")
+                # Local development can discover the instance when no resource binding is available.
+                pg_host = os.getenv("PGHOST", "").lower()
                 database_instance_name = next(
                     (
                         instance.name
                         for instance in workspace_client.database.list_database_instances()
-                        if pg_host and pg_host in (instance.read_write_dns, instance.read_only_dns)
+                        if pg_host and pg_host in (
+                            (instance.read_write_dns or "").lower(),
+                            (instance.read_only_dns or "").lower(),
+                        )
                     ),
                     None,
                 )
@@ -56,7 +59,7 @@ def refresh_oauth_token():
             postgres_password = credential.token
             last_password_refresh = time.time()
         except Exception as e:
-            print(f"❌ Failed to refresh OAuth token: {str(e)}")
+            print(f"❌ Failed to refresh Lakebase credential: {str(e)}")
             return False
     return True
 
@@ -64,7 +67,7 @@ def get_connection_pool():
     """Get or create the connection pool."""
     global connection_pool
     if connection_pool is None:
-        if not refresh_oauth_token():
+        if not refresh_lakebase_credential():
             raise RuntimeError("Failed to generate Lakebase credential")
         conn_string = (
             f"dbname={os.getenv('PGDATABASE')} "

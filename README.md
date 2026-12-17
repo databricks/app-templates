@@ -91,17 +91,26 @@ End-to-end example apps that bundle a full Databricks App with seed data, SQL qu
 
 ## Lakebase Provisioned authentication
 
-The `*-database-app` and `e2e-chatbot-*` Node templates use credentials from
-`/api/2.0/database/credentials` as the Postgres password. General Databricks
-OAuth tokens remain the authentication for workspace API calls.
+The Python `*-database-app` templates and Node `e2e-chatbot-*` templates use
+`/api/2.0/database/credentials` for the Postgres password. Workspace API calls
+continue to use general Databricks OAuth tokens.
 
-For database connections configured through `PG*` variables, the templates
-resolve the Provisioned instance name by matching `PGHOST` against the instances
-visible to the caller. Set `LAKEBASE_INSTANCE_NAME` to skip this lookup, for
-example during local development. The app service principal needs the database
-resource binding with `CAN_CONNECT_AND_CREATE`; local development uses your
-Databricks identity and its database permissions. The Node templates also
-support an explicit `POSTGRES_URL` and running without a database.
+The Python apps read `LAKEBASE_INSTANCE_NAME` from the `database` resource in
+`app.yaml`. Node bundle deployments configure it explicitly in `databricks.yml`
+under `config.env`, so it is available during build-time migrations too. For
+Node apps created through the workspace UI, uncomment the same resource-backed
+environment variable in `app.yaml` when enabling database storage.
+
+When updating an existing deployment, apply these config changes and redeploy.
+The app principal needs the `database` binding with `CAN_CONNECT_AND_CREATE`.
+A binding alone does not necessarily allow listing instances, so deployed apps
+must configure the instance name instead of relying on discovery.
+
+Local development uses your Databricks identity. Set `LAKEBASE_INSTANCE_NAME`
+explicitly, or allow the fallback to match `PGHOST` against instances visible to
+your identity. That fallback requires instance-listing access as well as database
+connection permissions. Node templates also support an explicit `POSTGRES_URL`
+and running without a database.
 
 ## Diagnosing a crashed or hung app
 

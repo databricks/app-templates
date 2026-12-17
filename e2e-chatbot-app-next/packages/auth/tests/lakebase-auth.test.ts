@@ -17,7 +17,7 @@ test('Lakebase credentials refresh independently of workspace OAuth', async () =
   process.env.DATABRICKS_HOST = 'https://workspace.example.com';
   process.env.DATABRICKS_CLIENT_ID = 'test-client';
   process.env.DATABRICKS_CLIENT_SECRET = 'test-secret';
-  process.env.PGHOST = 'lakebase.example.com';
+  process.env.PGHOST = 'LAKEBASE.EXAMPLE.COM';
   process.env.PGDATABASE = 'test';
   process.env.PGUSER = 'app-principal';
   process.env.POSTGRES_URL = '';
@@ -30,6 +30,8 @@ test('Lakebase credentials refresh independently of workspace OAuth', async () =
   let expectedInstance = 'bound-instance';
   let status = 200;
   let malformed = false;
+  let expirationOverride: string | null = null;
+  let discoveryCalls = 0;
   const requestIds = new Set<string>();
   globalThis.fetch = async (input, init) => {
     const url = String(input);
@@ -46,13 +48,14 @@ test('Lakebase credentials refresh independently of workspace OAuth', async () =
       });
     }
     if (url.includes('/api/2.0/database/instances?')) {
+      discoveryCalls++;
       const secondPage = new URL(url).searchParams.has('page_token');
       return Response.json(
         secondPage
           ? {
               database_instances: [
                 {
-                  name: 'bound-instance',
+                  name: expectedInstance,
                   read_write_dns: 'lakebase.example.com',
                 },
               ],
@@ -81,7 +84,8 @@ test('Lakebase credentials refresh independently of workspace OAuth', async () =
         ? {}
         : {
             token: `lakebase-${credentialCalls}`,
-            expiration_time: new Date(now + 120_000).toISOString(),
+            expiration_time:
+              expirationOverride ?? new Date(now + 120_000).toISOString(),
           },
       { status },
     );
@@ -140,6 +144,39 @@ fi
     assert.equal(cliUrl.password, 'lakebase-6');
     now += 11 * 60_000;
     assert.equal(new URL(await getConnectionUrl()).password, 'lakebase-7');
+
+    now += 120_000;
+    expirationOverride = 'unrecognized expiry';
+    const fallbackToken = await getLakebaseToken();
+    const callsWithFallback = credentialCalls;
+    now += 239_000;
+    assert.equal(await getLakebaseToken(), fallbackToken);
+    assert.equal(credentialCalls, callsWithFallback);
+    now += 2000;
+    await getLakebaseToken();
+    assert.equal(credentialCalls, callsWithFallback + 1);
+
+    now += 300_000;
+    expirationOverride = new Date(now - 1000).toISOString();
+    await assert.rejects(getLakebaseToken(), /invalid or expired/);
+    expirationOverride = '';
+    await getLakebaseToken();
+
+    // An identical PGHOST in a different workspace must be discovered again.
+    now += 300_000;
+    expirationOverride = null;
+    process.env.DATABRICKS_CLIENT_ID = 'test-client';
+    process.env.DATABRICKS_CLIENT_SECRET = 'test-secret';
+    process.env.DATABRICKS_HOST = 'https://second-workspace.example.com';
+    process.env.LAKEBASE_INSTANCE_NAME = '';
+    process.env.DATABRICKS_WORKSPACE_ID = 'second-workspace';
+    expectedHost = process.env.DATABRICKS_HOST;
+    expectedWorkspaceId = process.env.DATABRICKS_WORKSPACE_ID;
+    expectedWorkspaceToken = 'workspace-oauth';
+    expectedInstance = 'second-workspace-instance';
+    const previousDiscoveryCalls = discoveryCalls;
+    await getLakebaseToken();
+    assert.equal(discoveryCalls, previousDiscoveryCalls + 2);
   } finally {
     globalThis.fetch = originalFetch;
     Date.now = originalNow;

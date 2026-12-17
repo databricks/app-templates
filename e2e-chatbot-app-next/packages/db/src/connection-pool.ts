@@ -10,7 +10,7 @@ import { getConnectionUrl, getSchemaName } from './connection';
 let sqlConnection: postgres.Sql | null = null;
 let currentConnectionUrl: string | null = null;
 
-async function getConnection(): Promise<postgres.Sql> {
+async function refreshConnection(): Promise<postgres.Sql> {
   const { default: postgres } = await import('postgres');
   // Resolve once so the pool and its rotation check use the same credential.
   const connectionUrl = await getConnectionUrl();
@@ -19,9 +19,13 @@ async function getConnection(): Promise<postgres.Sql> {
   // This ensures we're always using a valid token
   if (sqlConnection && currentConnectionUrl !== connectionUrl) {
     console.log('[DB Pool] Token changed, closing existing connection pool');
-    await sqlConnection.end();
+    const stale = sqlConnection;
     sqlConnection = null;
     currentConnectionUrl = null;
+    // Drain in-flight work without blocking requests that can use the fresh pool.
+    void stale.end().catch(() => {
+      console.warn('[DB Pool] Failed to close the previous connection pool');
+    });
   }
 
   // Create a new connection if needed
@@ -40,6 +44,19 @@ async function getConnection(): Promise<postgres.Sql> {
   }
 
   return sqlConnection;
+}
+
+let connectionRequest: Promise<postgres.Sql> | null = null;
+
+function getConnection(): Promise<postgres.Sql> {
+  // Serialize URL resolution and rotation so a delayed old credential cannot
+  // replace a newer pool, and concurrent callers share the same replacement.
+  if (!connectionRequest) {
+    connectionRequest = refreshConnection().finally(() => {
+      connectionRequest = null;
+    });
+  }
+  return connectionRequest;
 }
 
 // Export a function to get the Drizzle instance with fresh connection

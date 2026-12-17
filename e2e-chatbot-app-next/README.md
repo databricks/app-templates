@@ -229,12 +229,24 @@ POSTGRES_URL=...
 
 # Handled for you when using Databricks Apps
 PGUSER=...
-PGPASSWORD=...
+LAKEBASE_INSTANCE_NAME=... # Required for deployed apps, recommended locally
 PGDATABASE=...
 PGHOST=...
 ```
 
-The app will detect the absence or precense of database configuration and automatically run in the correct mode.
+For local `PG*` connections, authenticate with `databricks auth login` and set
+`DATABRICKS_CONFIG_PROFILE`. The app generates the Postgres password through the
+Lakebase credentials API. `PGPASSWORD` is not used. Set `LAKEBASE_INSTANCE_NAME`
+to avoid discovery, which requires permission to list the instance in the workspace.
+
+Bundle deployments set the instance name in `databricks.yml` under `config.env`,
+including during build-time migrations. If binding an existing instance, set that
+value to the bound instance's name. For apps created in the workspace UI, uncomment
+`LAKEBASE_INSTANCE_NAME` with `valueFrom: database` in `app.yaml` when adding the
+`database` resource. The app principal needs `CAN_CONNECT_AND_CREATE` on the binding.
+After changing either deployment config, redeploy the app to apply it.
+
+The app will detect the absence or presence of database configuration and automatically run in the correct mode.
 
 #### Enabling Database After Installation
 

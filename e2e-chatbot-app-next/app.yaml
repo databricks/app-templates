@@ -2,6 +2,10 @@ command: ["npm", "run", "start"]
 runtime: nodejs22
 
 env:
+  # For UI-created apps, uncomment when adding the optional database resource.
+  # Bundle deployments supply the instance name through config.env instead.
+  # - name: LAKEBASE_INSTANCE_NAME
+  #   valueFrom: database
   - name: DATABRICKS_SERVING_ENDPOINT
     valueFrom: serving-endpoint
   # FEEDBACK RESOURCE: Uncomment to enable the feedback UI (requires experiment resource in databricks.yml)

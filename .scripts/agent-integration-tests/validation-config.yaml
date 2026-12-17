@@ -128,6 +128,9 @@ templates:
   appkit-analytics:
     verify: obo
     expect: "hello world"
+    # The result card is on /analytics; serve it at / so the root check sees it.
+    replace:
+      "{ path: '/', element: <HomePage /> }": "{ path: '/', element: <AnalyticsPage /> }, { path: '/home', element: <HomePage /> }"
   # Reads and approves as the signed-in user, against the shared fixture schema
   # main.apps_e2e_docreview (see the validate-templates skill): `e2e-doc-1` renders
   # only if the user-token read of INPUT_TABLE succeeded.

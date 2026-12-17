@@ -32,17 +32,17 @@ Values are read from the variant's `response` key, or from `document.elements` f
 nor can one whose values are all objects or arrays (shown read-only). A plain `response`
 (a string or a number) is a single value.
 
-| Input                          | Values discovered                                         | Confidence                                            | Evidence on the page    |
-| ------------------------------ | --------------------------------------------------------- | ----------------------------------------------------- | ----------------------- |
-| `ai_extract`                   | one per field, arrays flattened to `line_items[0].amount` | yes                                                   | citation bbox per value |
-| `ai_parse_document`            | one per element (`content`)                               | yes                                                   | bbox per element        |
-| `ai_classify` 2.x, as returned | one per returned label                                    | 2.1 with `enableConfidenceScores`; else badges hidden | none - no page image    |
+| Input                          | Values discovered                                         | Confidence                                            | Evidence on the page                                                    |
+| ------------------------------ | --------------------------------------------------------- | ----------------------------------------------------- | ----------------------------------------------------------------------- |
+| `ai_extract`                   | one per field, arrays flattened to `line_items[0].amount` | yes                                                   | citation bbox per value                                                 |
+| `ai_parse_document`            | one per element (`content`)                               | yes                                                   | bbox per element                                                        |
+| `ai_classify` 2.x, as returned | one per returned label                                    | 2.1 with `enableConfidenceScores`; else badges hidden | none; the page shows if you [add it](#classify-output-with-page-images) |
 
 ## Lineage
 
 ```mermaid
 flowchart LR
-  V[("Volume<br/>source PDFs")] -->|ai_parse_document| P[("parse table")]
+  V[("Volume<br/>source documents")] -->|ai_parse_document| P[("parse table")]
   P -->|imageOutputPath| I[("Volume<br/>page images")]
   P -->|ai_extract| E[("INPUT_TABLE<br/>id, response")]
   E -->|read as user| A["Databricks App"]
@@ -91,13 +91,13 @@ resolved document.
 
 ## Identity: user vs service principal
 
-| Hop                         | Runs as                            | Why                                                                 |
-| --------------------------- | ---------------------------------- | ------------------------------------------------------------------- |
-| Queue + document reads      | **signed-in user** (`asUser(req)`) | Unity Catalog applies the reviewer's own grants                     |
-| Approve (`INSERT`)          | **signed-in user**                 | UC attributes the write to the reviewer                             |
-| `approver` column           | `X-Forwarded-Email`, server-side   | never accepted from the client, so the audit trail cannot be forged |
-| Page images                 | **signed-in user**, files plugin   | `GET /api/files/files/raw?path=…`                                   |
-| Warehouse + volume bindings | app **service principal**          | `valueFrom` grants the app; they do not grant the reviewer          |
+| Hop                                  | Runs as                            | Why                                                                 |
+| ------------------------------------ | ---------------------------------- | ------------------------------------------------------------------- |
+| Queue + document reads               | **signed-in user** (`asUser(req)`) | Unity Catalog applies the reviewer's own grants                     |
+| Approve (`INSERT`)                   | **signed-in user**                 | UC attributes the write to the reviewer                             |
+| `approver` column                    | `X-Forwarded-Email`, server-side   | never accepted from the client, so the audit trail cannot be forged |
+| Page images                          | **signed-in user**, files plugin   | `GET /api/files/files/raw?path=…`                                   |
+| Warehouse, volume and table bindings | app **service principal**          | `valueFrom` grants the app; they do not grant the reviewer          |
 
 All SQL lives in `server/routes/review-routes.ts`, not in `config/queries`. Three reasons:
 a query file cannot take a table name from the environment; any file there is callable
@@ -113,7 +113,7 @@ the build for an OBO app whose SP cannot read the table.
 -- 1. parse, writing page images the app can show
 CREATE OR REPLACE TABLE my.schema.parsed AS
 SELECT path AS id,
-       ai_parse_document(content, map('imageOutputPath', '/Volumes/my/schema/page_images')) AS response
+       ai_parse_document(content, map('version', '2.0', 'imageOutputPath', '/Volumes/my/schema/page_images')) AS response
 FROM READ_FILES('/Volumes/my/schema/pdfs', format => 'binaryFile');
 
 -- 2. extract the fields you care about (or ai_classify with version 2.1, used as returned)
@@ -125,12 +125,39 @@ Or use a Lakeflow AI Function task for each step: its output tables already have
 `response`. For page images, set `image_output_path` on the parse task's
 `ai_parse_document` settings; that field is in the Jobs API but not in the task UI.
 
+### Classify output with page images
+
+`ai_classify` returns the labels but no page references, so the app has no page to show. A
+view can copy them in from the parse output, joined on `id`. Nothing else in `response`
+changes, and a document with no parse row stays in the queue, just without a page:
+
+```sql
+CREATE VIEW my.schema.classified_with_pages AS
+SELECT c.id,
+       parse_json(to_json(map_concat(
+         -- the classify output as returned, without its metadata...
+         map_filter(from_json(to_json(c.response), 'MAP<STRING,VARIANT>'), (k, v) -> k <> 'metadata'),
+         -- ...plus that metadata with the parse output's pages set
+         map('metadata', parse_json(to_json(map_concat(
+           map_filter(coalesce(from_json(to_json(c.response:metadata), 'MAP<STRING,VARIANT>'), map()),
+                      (k, v) -> k <> 'pages'),
+           map('pages', p.response:document:pages)))))
+       ))) AS response
+FROM my.schema.classified c
+LEFT JOIN my.schema.parsed p USING (id);
+```
+
+Bind the `table` resource to the view, then run setup for it. The document's first page shows,
+without highlighted regions: `ai_classify` doesn't say where a label came from, so the app has
+no reason to pick a later page. Approvals carry `metadata.pages` through untouched. A materialized view in a pipeline works
+the same way if you'd rather store the result.
+
 **Grants.** Two different roles:
 
-| Role                     | Needs                                                                                                                                                                                 |
-| ------------------------ | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| whoever runs setup, once | `CREATE TABLE` on the schema (this covers views - there is no `CREATE VIEW` privilege), plus `USE CATALOG` and `USE SCHEMA`                                                           |
-| every reviewer           | `CAN USE` on the SQL warehouse; `SELECT` on `INPUT_TABLE` and `INPUT_TABLE_approved`; `MODIFY` **and** `SELECT` on `INPUT_TABLE_approved_log`; `READ VOLUME` on the page-image volume |
+| Role                     | Needs                                                                                                                                                                                                                                                                    |
+| ------------------------ | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
+| whoever runs setup, once | `CREATE TABLE` on the schema (this covers views - there is no `CREATE VIEW` privilege), plus `USE CATALOG` and `USE SCHEMA`                                                                                                                                              |
+| every reviewer           | `CAN USE` on the SQL warehouse; `USE CATALOG` and `USE SCHEMA` on the input's and the volume's catalog and schema; `SELECT` on `INPUT_TABLE` and `INPUT_TABLE_approved`; `MODIFY` **and** `SELECT` on `INPUT_TABLE_approved_log`; `READ VOLUME` on the page-image volume |
 
 **App.** User authorization scopes `sql` and `files`. Node 22+ and the Databricks CLI only
 if you develop locally or run `npm run setup`.
@@ -214,6 +241,8 @@ has no proxy to supply.
   `INPUT_TABLE` at a view that filters to the slice a reviewer should work through.
 - Cross-page citation resolution is implemented but untested - no field in the sample
   corpora cites page 2.
+- `ai_classify` 2.1 rationales (`enableRationales`) are in the data but not shown in the
+  form: a reviewer sees the label and its confidence only.
 - Numbers beyond about 15 significant digits are rounded by JavaScript, so the form shows
   the rounded value and `approved_response` stores it, even when the reviewer leaves the field
   alone. `INPUT_TABLE` keeps the exact value. Extract long identifiers as strings.

@@ -33,6 +33,9 @@
   "overrides": {
     "@tailwindcss/typography": {
       "postcss-selector-parser": "6.1.5"
+    },
+    "@esbuild-kit/core-utils": {
+      "esbuild": "0.25.12"
     }
   },
   "dependencies": {

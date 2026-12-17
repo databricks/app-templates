@@ -112,8 +112,22 @@ templates:
       - tool: invoke_api_endpoint
         arguments: { endpoint_path: /headers, http_method: GET, headers: { X-HTTP-Method-Override: DELETE } }
         expect: ["is not allowed"]
-  appkit-all-in-one: { verify: obo }
-  appkit-analytics: { verify: obo }
+  # Serving runs as the signed-in user (serving plugin routes use _asUserScoped). The
+  # root is swapped to the serving page and the prompt is pre-filled; "Send" is clicked.
+  # 7006652 (1234 * 5678) is not in the prompt, so it renders only if the model replied
+  # with the user-token call. /home keeps HomePage referenced (noUnusedLocals).
+  appkit-all-in-one:
+    verify: obo
+    expect: "7006652"
+    obo_click: "Send"
+    replace:
+      "{ path: '/', element: <HomePage /> }": "{ path: '/', element: <ServingPage /> }, { path: '/home', element: <HomePage /> }"
+      "const [input, setInput] = useState('');": "const [input, setInput] = useState('What is 1234 times 5678? Reply with only the digits.');"
+  # .obo.sql queries run as the signed-in user; "hello world" is the query's value and
+  # renders in the result card only if the user-token query succeeded.
+  appkit-analytics:
+    verify: obo
+    expect: "hello world"
   # Reads and approves as the signed-in user, against the shared fixture schema
   # main.apps_e2e_docreview (see the validate-templates skill): `e2e-doc-1` renders
   # only if the user-token read of INPUT_TABLE succeeded.
@@ -121,18 +135,38 @@ templates:
     verify: obo
     expect: "e2e-doc-1"
     replace: { "catalog.schema.your_ai_function_output": "main.apps_e2e_docreview.input" }
-  appkit-files: { verify: obo }
+  # The files volume runs as the signed-in user (auth: on-behalf-of-user). The root is
+  # swapped to the Files page; "mcp-openapi-e2e" (a folder on the shared volume) is listed
+  # only if the user-token listing succeeded. Requires READ_VOLUME for the signed-in user.
+  appkit-files:
+    verify: obo
+    expect: "mcp-openapi-e2e"
+    replace:
+      "{ path: '/', element: <HomePage /> }": "{ path: '/', element: <FilesPage /> }, { path: '/home', element: <HomePage /> }"
   appkit-genie: { verify: obo }
   appkit-lakebase: { verify: obo }
-  appkit-serving: { verify: obo }
+  # Same serving mechanism as appkit-all-in-one (see above).
+  appkit-serving:
+    verify: obo
+    expect: "7006652"
+    obo_click: "Send"
+    replace:
+      "{ path: '/', element: <HomePage /> }": "{ path: '/', element: <ServingPage /> }, { path: '/home', element: <HomePage /> }"
+      "const [input, setInput] = useState('');": "const [input, setInput] = useState('What is 1234 times 5678? Reply with only the digits.');"
   agentic-support-console:
     verify: obo
     # Queries read <catalog>.gold.*; point them at the shared demo tables (empty
     # Delta tables with the gold schema, owned by the shared-app maintainer).
     replace: { "REPLACE_ME.gold.": "main.`apps-e2e-template-schema`." }
-  content-moderator: { verify: obo }
+  # SP-lane pages (Lakebase, auto-seeded on first start). They run as the service
+  # principal, so they are html checks, not OBO. The /analytics Genie is not wired.
+  content-moderator:
+    verify: html
+    expect: "Introducing Our New Developer Platform"
   inventory-intelligence: { verify: obo }
-  saas-tracker: { verify: obo }
+  saas-tracker:
+    verify: html
+    expect: "GitHub Enterprise"
   vacation-rentals: { verify: obo }
   # "Predict fare" renders only AFTER the on-load SQL query succeeds via the
   # forwarded user token (the header above it renders even on a 403), so it's a

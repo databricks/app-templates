@@ -7,3 +7,6 @@ resource_specs:
     description: "The SQL warehouse the app uses to query data."
     sql_warehouse_spec:
       permission: "CAN_USE"
+
+user_api_scopes:
+  - "sql"

@@ -6,6 +6,22 @@ A Databricks App powered by [AppKit](https://developers.databricks.com/docs/appk
 - **Analytics** -- SQL query execution against Databricks SQL Warehouses
 - **Server** -- Express HTTP server with static file serving and Vite dev mode
 
+## Queries run as the signed-in user
+
+The two queries in `config/queries/` are named `<key>.obo.sql` (`hello_world.obo.sql`,
+`mocked_sales.obo.sql`). AppKit runs a `.obo.sql` query with the signed-in user's token,
+not the app's service principal, so the page and charts run as whoever opens them. A plain
+`<key>.sql` file runs as the service principal instead.
+
+Each user needs:
+
+- `CAN USE` on the SQL warehouse bound to the app as `sql-warehouse`.
+- `SELECT` on any table a query reads. These two queries use inline data, so they need no table grants.
+
+The app requests the `sql` user API scope (`user_api_scopes` in `databricks.yml` and
+`manifest.yaml`). Databricks fixes an app's user scopes when the app is created, so an app
+created without `sql` cannot get it later. Recreate the app if it was deployed before this change.
+
 ## Prerequisites
 
 - Node.js v22+ and npm

@@ -18,6 +18,7 @@ def database_app(request, monkeypatch):
     from databricks import sdk
 
     workspace = mock.MagicMock()
+    workspace.config.oauth_token.return_value.access_token = "workspace-first"
     workspace.database.generate_database_credential.return_value.token = "lakebase-first"
     workspace.database.list_database_instances.return_value = [
         SimpleNamespace(name="bound-instance", read_write_dns="example.invalid", read_only_dns="read.invalid")
@@ -42,6 +43,7 @@ def database_app(request, monkeypatch):
     monkeypatch.setitem(sys.modules, name, module)
     spec.loader.exec_module(module)
     module.database_instance_name = None
+    module.warned_about_workspace_fallback = False
     module.connection_pool = None
     module.postgres_password = None
     module.last_password_refresh = 0
@@ -119,8 +121,8 @@ def test_read_only_host_resolves_same_instance(database_app, monkeypatch):
     assert workspace.database.generate_database_credential.call_args.kwargs["instance_names"] == ["bound-instance"]
 
 
-@pytest.mark.parametrize("pg_host", [None, "missing.invalid"])
-def test_missing_instance_does_not_open_pool(database_app, monkeypatch, pg_host):
+@pytest.mark.parametrize("pg_host", [None, ""])
+def test_missing_host_does_not_open_pool(database_app, monkeypatch, pg_host):
     app, workspace, pool_factory = database_app
     workspace.database.list_database_instances.return_value[0].read_only_dns = None
     if pg_host is None:
@@ -154,13 +156,61 @@ def test_bound_instance_works_without_listing_permission(database_app):
     workspace.database.list_database_instances.assert_not_called()
 
 
-@pytest.mark.parametrize("template", ["flask-database-app", "dash-database-app", "streamlit-database-app"])
-def test_deployment_config_supplies_bound_instance_name(template):
+@pytest.mark.parametrize("discovery", ["empty", "forbidden", "unmatched", "error"])
+def test_existing_deployment_falls_back_and_warns_once(database_app, monkeypatch, capsys, discovery):
     import yaml
 
-    config = yaml.safe_load((REPO_ROOT / template / "app.yaml").read_text())
-    binding = next(env for env in config["env"] if env["name"] == "LAKEBASE_INSTANCE_NAME")
-    assert binding["valueFrom"] == "database"
+    app, workspace, pool_factory = database_app
+    config = yaml.safe_load((Path(app.__file__).parent / "app.yaml").read_text())
+    for env in config.get("env", []):
+        if env["name"] == "LAKEBASE_INSTANCE_NAME":
+            # The platform resolves a database reference to its host, not its name.
+            app.database_instance_name = env.get("value", "example.invalid")
+    if discovery == "forbidden":
+        workspace.database.list_database_instances.side_effect = PermissionError("listing forbidden")
+    elif discovery == "error":
+        workspace.database.list_database_instances.side_effect = RuntimeError("discovery unavailable")
+    elif discovery == "unmatched":
+        monkeypatch.setenv("PGHOST", "unlisted.invalid")
+    else:
+        workspace.database.list_database_instances.return_value = []
+
+    app.get_connection()
+    assert "password=workspace-first " in pool_factory.call_args.args[0]
+    workspace.database.generate_database_credential.assert_not_called()
+    app.time.time = lambda: 1901
+    workspace.config.oauth_token.return_value.access_token = "workspace-refreshed"
+    app.get_connection()
+    assert "password=workspace-refreshed " in pool_factory.call_args.args[0]
+    output = capsys.readouterr().out
+    assert output.count("Using workspace OAuth for compatibility") == 1
+    assert "workspace-first" not in output
+    assert "workspace-refreshed" not in output
+
+
+def test_discovery_recovers_after_workspace_fallback(database_app):
+    app, workspace, pool_factory = database_app
+    workspace.database.list_database_instances.side_effect = PermissionError("listing forbidden")
+    app.get_connection()
+    assert "password=workspace-first " in pool_factory.call_args.args[0]
+    workspace.database.list_database_instances.side_effect = None
+    app.time.time = lambda: 1901
+    app.get_connection()
+    assert "password=lakebase-first " in pool_factory.call_args.args[0]
+    assert workspace.database.generate_database_credential.call_args.kwargs["instance_names"] == ["bound-instance"]
+
+
+def test_explicit_instance_failure_never_uses_workspace_token(database_app, monkeypatch):
+    app, workspace, pool_factory = database_app
+    app.database_instance_name = "invalid-instance"
+    workspace.database.generate_database_credential.side_effect = RuntimeError("instance not found")
+    if hasattr(app, "st"):
+        monkeypatch.setattr(app.st, "error", lambda message: None)
+        monkeypatch.setattr(app.st, "stop", mock.Mock(side_effect=RuntimeError("stopped")))
+    with pytest.raises(RuntimeError):
+        app.get_connection()
+    workspace.config.oauth_token.assert_not_called()
+    pool_factory.assert_not_called()
 
 
 @pytest.mark.parametrize("template", ["e2e-chatbot-app-next", "e2e-chatbot-model-service"])

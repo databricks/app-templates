@@ -8,8 +8,13 @@ import {
   getDatabricksUserIdentity,
 } from './databricks-auth';
 
-let cachedCredential: { token: string; expiresAt: number } | null = null;
+let cachedCredential: {
+  token: string;
+  expiresAt: number;
+  workspaceFallback?: boolean;
+} | null = null;
 let credentialRequest: Promise<string> | null = null;
+let warnedAboutWorkspaceFallback = false;
 
 let cachedInstance: {
   workspaceHost: string;
@@ -20,7 +25,7 @@ let cachedInstance: {
 async function getLakebaseInstanceName(
   host: string,
   headers: Record<string, string>,
-): Promise<string> {
+): Promise<string | null> {
   if (process.env.LAKEBASE_INSTANCE_NAME) {
     return process.env.LAKEBASE_INSTANCE_NAME;
   }
@@ -34,7 +39,7 @@ async function getLakebaseInstanceName(
   ) {
     return cachedInstance.name;
   }
-  // Local development can discover the instance when no name is configured.
+  // Database bindings expose a host, so discovery may be needed for existing apps.
   let pageToken = '';
   do {
     const query = new URLSearchParams({ page_size: '100' });
@@ -67,9 +72,7 @@ async function getLakebaseInstanceName(
     }
     pageToken = page.next_page_token || '';
   } while (pageToken);
-  throw new Error(
-    'No Lakebase instance matches PGHOST; set LAKEBASE_INSTANCE_NAME',
-  );
+  return null;
 }
 
 async function generateLakebaseToken(): Promise<string> {
@@ -89,7 +92,31 @@ async function generateLakebaseToken(): Promise<string> {
   if (workspaceId) {
     headers['X-Databricks-Workspace-Id'] = workspaceId;
   }
-  const instanceName = await getLakebaseInstanceName(host, headers);
+  let instanceName: string | null;
+  try {
+    instanceName = await getLakebaseInstanceName(host, headers);
+  } catch (error) {
+    if (process.env.LAKEBASE_INSTANCE_NAME || !process.env.PGHOST) {
+      throw error;
+    }
+    instanceName = null;
+  }
+  if (!instanceName) {
+    // Bound app principals may connect to an instance without being able to list it.
+    if (!warnedAboutWorkspaceFallback) {
+      console.warn(
+        '[Lakebase] Cannot resolve the instance from PGHOST. Using workspace OAuth for compatibility. Set LAKEBASE_INSTANCE_NAME to the Provisioned instance name to use database credentials.',
+      );
+      warnedAboutWorkspaceFallback = true;
+    }
+    // Retry discovery on refresh, rather than requiring an app restart to recover.
+    cachedCredential = {
+      token: workspaceToken,
+      expiresAt: Date.now() + 5 * 60_000,
+      workspaceFallback: true,
+    };
+    return workspaceToken;
+  }
   const response = await fetch(`${host}/api/2.0/database/credentials`, {
     method: 'POST',
     headers,
@@ -123,6 +150,8 @@ async function generateLakebaseToken(): Promise<string> {
 
 export async function getLakebaseToken(): Promise<string> {
   if (cachedCredential && Date.now() < cachedCredential.expiresAt - 60_000) {
+    // The workspace token may expire before discovery is due to be retried.
+    if (cachedCredential.workspaceFallback) return getDatabricksToken();
     return cachedCredential.token;
   }
   // Concurrent queries share one refresh instead of minting competing credentials.

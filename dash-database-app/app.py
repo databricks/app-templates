@@ -34,35 +34,52 @@ postgres_password = None
 last_password_refresh = 0
 connection_pool = None
 database_instance_name = os.getenv("LAKEBASE_INSTANCE_NAME")
+warned_about_workspace_fallback = False
 
 def refresh_lakebase_credential():
-    """Mint a Lakebase database credential when the cached one needs refreshing."""
+    """Prefer Lakebase credentials and preserve workspace OAuth when discovery is unavailable."""
     global postgres_password, last_password_refresh, database_instance_name
+    global warned_about_workspace_fallback
     if postgres_password is None or time.time() - last_password_refresh > 900:
         print("Refreshing Lakebase database credential")
         try:
             if not database_instance_name:
-                # Local development can discover the instance when no resource binding is available.
                 pg_host = os.getenv("PGHOST", "").lower()
-                database_instance_name = next(
-                    (
-                        instance.name
-                        for instance in workspace_client.database.list_database_instances()
-                        if pg_host and pg_host in (
-                            (instance.read_write_dns or "").lower(),
-                            (instance.read_only_dns or "").lower(),
-                        )
-                    ),
-                    None,
+                if not pg_host:
+                    raise ValueError("PGHOST is required to connect to Lakebase")
+                try:
+                    database_instance_name = next(
+                        (
+                            instance.name
+                            for instance in workspace_client.database.list_database_instances()
+                            if pg_host in (
+                                (instance.read_write_dns or "").lower(),
+                                (instance.read_only_dns or "").lower(),
+                            )
+                        ),
+                        None,
+                    )
+                except Exception:
+                    # A bound principal may connect without being allowed to list instances.
+                    database_instance_name = None
+            if database_instance_name:
+                credential = workspace_client.database.generate_database_credential(
+                    request_id=str(uuid.uuid4()), instance_names=[database_instance_name]
                 )
-            if not database_instance_name:
-                raise ValueError("No Lakebase instance matches PGHOST; set LAKEBASE_INSTANCE_NAME")
-            credential = workspace_client.database.generate_database_credential(
-                request_id=str(uuid.uuid4()), instance_names=[database_instance_name]
-            )
-            if not credential.token:
-                raise ValueError("Lakebase returned an empty credential")
-            postgres_password = credential.token
+                if not credential.token:
+                    raise ValueError("Lakebase returned an empty credential")
+                postgres_password = credential.token
+            else:
+                if not warned_about_workspace_fallback:
+                    print(
+                        "WARNING: Cannot resolve the Lakebase instance from PGHOST. "
+                        "Using workspace OAuth for compatibility. Set LAKEBASE_INSTANCE_NAME "
+                        "to the Provisioned instance name to use database credentials."
+                    )
+                    warned_about_workspace_fallback = True
+                postgres_password = workspace_client.config.oauth_token().access_token
+                if not postgres_password:
+                    raise ValueError("Workspace OAuth returned an empty token")
             last_password_refresh = time.time()
         except Exception as e:
             print(f"❌ Failed to refresh Lakebase credential: {str(e)}")

@@ -32,7 +32,7 @@
     "db:up": "drizzle-kit up",
     "test": "npm run test:lakebase-auth && npm run test:db-pool && npm run test:with-db && npm run test:ephemeral",
     "test:db-pool": "node --experimental-test-module-mocks --import tsx packages/db/tests/connection-pool.test.ts",
-    "test:lakebase-auth": "node --import tsx packages/auth/tests/lakebase-auth.test.ts",
+    "test:lakebase-auth": "node --import tsx packages/auth/tests/lakebase-auth.test.ts && node --import tsx packages/auth/tests/lakebase-fallback.test.ts",
     "test:with-db": "PLAYWRIGHT=True TEST_MODE=with-db npx playwright test",
     "test:ephemeral": "PLAYWRIGHT=True TEST_MODE=ephemeral npx playwright test"
   },

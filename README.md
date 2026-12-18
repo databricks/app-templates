@@ -91,26 +91,29 @@ End-to-end example apps that bundle a full Databricks App with seed data, SQL qu
 
 ## Lakebase Provisioned authentication
 
-The Python `*-database-app` templates and Node `e2e-chatbot-*` templates use
-`/api/2.0/database/credentials` for the Postgres password. Workspace API calls
-continue to use general Databricks OAuth tokens.
+The Python `*-database-app` templates and Node `e2e-chatbot-*` templates prefer
+`/api/2.0/database/credentials` for the Postgres password. Set
+`LAKEBASE_INSTANCE_NAME` to the Provisioned instance name as an explicit `value`
+in `app.yaml`, or let the templates match `PGHOST` against visible instances.
+Node bundle deployments supply the name through `config.env` in `databricks.yml`,
+including during build-time migrations. Set it to the bound instance's name when
+using an existing database.
 
-The Python apps read `LAKEBASE_INSTANCE_NAME` from the `database` resource in
-`app.yaml`. Node bundle deployments configure it explicitly in `databricks.yml`
-under `config.env`, so it is available during build-time migrations too. For
-Node apps created through the workspace UI, uncomment the same resource-backed
-environment variable in `app.yaml` when enabling database storage.
+The `database` binding with `CAN_CONNECT_AND_CREATE` provides database access,
+but its `valueFrom` resolves to the host, not the instance name. The bound app
+principal may also lack permission to list its instance. When discovery cannot
+resolve the name, the templates preserve existing behavior by using workspace
+OAuth as the Postgres password and logging one compatibility warning. Discovery
+is retried when the cached password refreshes. Once a name is available, the
+database credential API is used and its failures are reported without falling
+back to a workspace token.
 
-When updating an existing deployment, apply these config changes and redeploy.
-The app principal needs the `database` binding with `CAN_CONNECT_AND_CREATE`.
-A binding alone does not necessarily allow listing instances, so deployed apps
-must configure the instance name instead of relying on discovery.
-
-Local development uses your Databricks identity. Set `LAKEBASE_INSTANCE_NAME`
-explicitly, or allow the fallback to match `PGHOST` against instances visible to
-your identity. That fallback requires instance-listing access as well as database
-connection permissions. Node templates also support an explicit `POSTGRES_URL`
-and running without a database.
+Existing deployments can update without adding a setting. To use scoped
+database credentials without listing permissions, set the explicit instance
+name and redeploy. Local development uses your Databricks identity and follows
+the same resolution and fallback behavior. Workspace API calls continue to use
+workspace OAuth. Node templates also support an explicit `POSTGRES_URL` and
+running without a database.
 
 ## Diagnosing a crashed or hung app
 

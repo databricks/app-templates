@@ -112,6 +112,9 @@ DIAGNOSTICS_TS_TARGETS = {
     "e2e-chatbot-model-service": "server/src",
     "rag-chat": "server",
     "agent-langchain-ts": "src",
+    "appkit-lakebase": "server",
+    "content-moderator": "server",
+    "saas-tracker": "server",
 }
 
 

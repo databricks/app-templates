@@ -6,6 +6,40 @@ A Databricks App powered by [AppKit](https://developers.databricks.com/docs/appk
 - **Lakebase** -- Fully managed Postgres database for transactional (OLTP) workloads on Databricks
 - **Server** -- Express HTTP server with static file serving and Vite dev mode
 
+## Per-user todos
+
+Each todo is stamped with the signed-in user's ID, and every todo route filters on it. A user
+sees, toggles and deletes only their own todos. Asking for another user's todo by ID returns
+404, the same as a missing ID.
+
+**This is app-level scoping, not on-behalf-of-user access.** The app still connects to Lakebase
+with its service principal, so Postgres does not enforce per-user access. The app's own queries
+do. AppKit 0.107.4 treats `postgres` as app-only in `appkit.asUser(req)`, so the connection cannot
+be the user's yet. This will move to real OBO when AppKit supports Lakebase in that API.
+
+How it works:
+
+- The owner is the `x-forwarded-user` ID the Apps proxy sets, read through AppKit's
+  `appkit.asUser(req)` caller scope (`getCurrentActorId`). A request with no identity gets
+  `401`, and no SQL runs.
+- Local development without the proxy uses the fixed owner `dev-user`.
+- The `app.todos` table gets an `owner TEXT` column and an index on it. Setup runs
+  `ALTER TABLE ... ADD COLUMN IF NOT EXISTS` and `CREATE INDEX IF NOT EXISTS` on every start, so
+  existing deployments migrate without a manual step.
+
+**Rows created before this change** have a NULL owner. They are **hidden from every user and
+cannot be changed or deleted through the app**. The alternative, letting the first user who
+touches them claim them, would give one person everyone's shared data. Making them readable
+by everyone would expose data that the app now promises to keep private. They stay in the table.
+An administrator who wants to keep one can assign it, for example:
+
+```sql
+UPDATE app.todos SET owner = '<user id>' WHERE id = <todo id> AND owner IS NULL;
+```
+
+**What users need:** nothing beyond access to the app. No Lakebase role, no grants on the
+table, and no user API scope.
+
 ## Prerequisites
 
 - Node.js v22+ and npm

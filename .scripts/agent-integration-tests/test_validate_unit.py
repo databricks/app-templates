@@ -49,12 +49,20 @@ def test_obo_wiring_expect_and_click():
         "shiny-data-app-obo-user",
         "mcp-server-open-api-spec",
         "appkit-document-processing-review",
+        "appkit-analytics",
+        "appkit-files",
+        "appkit-serving",
+        "appkit-all-in-one",
     }
     # Interaction-gated apps carry an obo_click control; on-load apps don't.
     assert obo["gradio-data-app-obo-user"].obo_click == "Run Query"
     assert obo["shiny-data-app-obo-user"].obo_click == "Run Query"
     assert obo["streamlit-data-app-obo-user"].obo_click is None
     assert obo["dash-data-app-obo-user"].obo_click is None
+    assert obo["appkit-serving"].obo_click == "Send"
+    assert obo["appkit-all-in-one"].obo_click == "Send"
+    assert obo["appkit-analytics"].obo_click is None
+    assert obo["appkit-files"].obo_click is None
 
 
 def test_obo_click_only_valid_for_obo(tmp_path):

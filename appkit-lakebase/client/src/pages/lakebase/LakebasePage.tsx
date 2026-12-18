@@ -123,13 +123,17 @@ export function LakebasePage() {
             </div>
           )}
 
-          {!loading && todos.length === 0 && (
+          {!loading && !error && (
+            <p className="text-xs text-muted-foreground mb-2">Showing your todos.</p>
+          )}
+
+          {!loading && !error && todos.length === 0 && (
             <p className="text-muted-foreground text-center py-8">
               No todos yet. Add one above to get started.
             </p>
           )}
 
-          {!loading && todos.length > 0 && (
+          {!loading && !error && todos.length > 0 && (
             <div className="space-y-2">
               {todos.map((todo) => (
                 <div

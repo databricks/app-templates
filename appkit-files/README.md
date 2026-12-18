@@ -5,6 +5,29 @@ A Databricks App powered by [AppKit](https://developers.databricks.com/docs/appk
 **Enabled plugins:**
 - **Server** -- Express HTTP server with static file serving and Vite dev mode
 
+## Files run as the signed-in user
+
+The `files` volume is set to `auth: 'on-behalf-of-user'` in `server/server.ts`. Listing,
+reading, uploading and deleting all run with the signed-in user's token, so Unity Catalog
+checks that user's own grants on the volume. The app's service principal is not used for
+file operations. Without `auth`, the volume would run as the service principal.
+
+Each user who uses the app needs these grants on the volume, plus `USE CATALOG` and
+`USE SCHEMA` on its parent catalog and schema:
+
+- `READ VOLUME` to browse and download files.
+- `WRITE VOLUME` to upload files, create folders and delete files.
+
+A user without these grants sees an error on the Files page instead of the volume contents.
+
+The app requests the `files.files` user API scope (`user_api_scopes` in `databricks.yml` and
+`manifest.yaml`). If your app was deployed before this change, add the scope (redeploy the bundle,
+or add it in the app's settings). It reaches the user's token after about 10 minutes, once each
+user accepts the updated consent screen.
+
+The app's service principal still needs the volume binding (`WRITE_VOLUME` in `databricks.yml`)
+so the app can start. That binding does not grant file access to users.
+
 ## Prerequisites
 
 - Node.js v22+ and npm

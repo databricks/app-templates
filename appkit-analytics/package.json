@@ -31,8 +31,8 @@
   "license": "Unlicensed",
   "description": "Node.js app with SQL analytics dashboards and charts",
   "dependencies": {
-    "@databricks/appkit": "0.107.4",
-    "@databricks/appkit-ui": "0.107.4",
+    "@databricks/appkit": "0.115.2",
+    "@databricks/appkit-ui": "0.115.2",
     "@databricks/sdk-experimental": "0.17.0",
     "clsx": "2.1.1",
     "embla-carousel-react": "8.6.0",

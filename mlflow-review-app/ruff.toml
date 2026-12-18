@@ -1,7 +1,13 @@
 # Lint and format: `ruff check . && ruff format --check .`
 line-length = 120
 target-version = "py311"
+# Synced from .scripts/source/app_diagnostics.py by .scripts/sync-scripts.py; edit it there.
+extend-exclude = ["app_diagnostics.py"]
 
 [lint]
 # pycodestyle, pyflakes, isort, bugbear, pyupgrade, ruff.
 select = ["E", "W", "F", "I", "B", "UP", "RUF"]
+
+[lint.per-file-ignores]
+# The diagnostics bootstrap must run before the app imports anything else.
+"app.py" = ["E402"]

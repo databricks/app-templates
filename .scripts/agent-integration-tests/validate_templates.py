@@ -508,6 +508,8 @@ def deploy_scan_result(app_name: str, profile: str) -> tuple[str, str, list[dict
                 "path": f.get("file_path"),
                 "line": f.get("line"),
                 "message": (f.get("message") or "").strip(),
+                # Suppressed with a `noscan` comment: still listed by the platform, by design.
+                "suppressed": f.get("suppressed_in_source") is True,
             })
     return deployment_id, status, findings
 
@@ -520,7 +522,8 @@ def check_deploy_scan(template: str, app_name: str, profile: str, mode: str) -> 
     ok, summary = evaluate_scan(status, findings, mode)
     _log(f"  security scan of deployment {deployment_id or '?'}: {summary}")
     for f in findings:
-        _log(f"    [{f['severity']}] {f['rule']} {f['path']}:{f['line']}: {f['message'][:200]}")
+        tag = f"{f['severity']}, suppressed" if f.get("suppressed") else f["severity"]
+        _log(f"    [{tag}] {f['rule']} {f['path']}:{f['line']}: {f['message'][:200]}")
     scans = getattr(pytest, "_val_scans", None)
     if scans is None:
         scans = pytest._val_scans = {}

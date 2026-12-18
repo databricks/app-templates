@@ -561,6 +561,14 @@ def test_evaluate_scan_modes():
     assert not ok and "r.err at a.py:3" in summary and "1 error(s)" in summary
     assert not evaluate_scan("FINDINGS", [err], "strict")[0]
     assert evaluate_scan("FINDINGS", [err], "off")[0]
+    # an ERROR suppressed in source (noscan) is counted but doesn't fail enforce or strict
+    sup = {**err, "suppressed": True}
+    for mode in ("enforce", "strict"):
+        ok, summary = evaluate_scan("FINDINGS", [sup], mode)
+        assert ok and "1 suppressed in source" in summary and "error(s)" not in summary
+    # ...while an unsuppressed ERROR next to it still fails
+    ok, summary = evaluate_scan("FINDINGS", [sup, err], "enforce")
+    assert not ok and "1 error(s)" in summary and "1 suppressed in source" in summary
     # warnings only: listed, but pass
     ok, summary = evaluate_scan("FINDINGS", [warn], "enforce")
     assert ok and "r.warn at b.py:7" in summary

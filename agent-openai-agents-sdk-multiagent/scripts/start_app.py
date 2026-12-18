@@ -205,7 +205,7 @@ class ProcessManager:
     def start_process(self, cmd, name, log_file, patterns, cwd=None):
         print(f"Starting {name}...")
         # cmd is always an argument list built by this script (never shell=True)
-        process = subprocess.Popen(  # nosemgrep: dangerous-subprocess-use-audit
+        process = subprocess.Popen(  # noscan: dangerous-subprocess-use-audit
             cmd, stdout=subprocess.PIPE, stderr=subprocess.STDOUT, text=True, bufsize=1, cwd=cwd
         )
 
@@ -286,7 +286,7 @@ class ProcessManager:
                 npm = shutil.which("npm") or "npm"
                 for args, desc in [(["install"], "install"), (["run", "build"], "build")]:
                     print(f"Running npm {desc}...")
-                    result = subprocess.run(  # nosemgrep: dangerous-subprocess-use-audit
+                    result = subprocess.run(  # noscan: dangerous-subprocess-use-audit
                         [npm, *args], cwd=frontend_dir, capture_output=True, text=True
                     )
                     if result.returncode != 0:

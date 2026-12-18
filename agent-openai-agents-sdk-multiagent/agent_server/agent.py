@@ -143,7 +143,7 @@ def _make_subagent_tool(subagent: dict):
             return f"Question too long (limit {MAX_SUBAGENT_QUESTION_CHARS} characters); shorten it and retry."
         # Calls a Databricks endpoint/app, not the OpenAI platform, so OpenAI-only
         # abuse-monitoring params like safety_identifier don't apply.
-        response = await _tool_client.responses.create(  # nosemgrep: openai-missing-safety-identifier-python
+        response = await _tool_client.responses.create(  # noscan: openai-missing-safety-identifier-python
             model=model,
             input=[{"role": "user", "content": question}],
         )

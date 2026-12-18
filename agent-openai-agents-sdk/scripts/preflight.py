@@ -136,7 +136,7 @@ def check_invocations(port: int, retries: int = 2) -> bool:
         except Exception as e:
             if attempt < retries:
                 print(f"   Attempt {attempt + 1} failed ({e}), retrying...")
-                time.sleep(3)  # nosemgrep: arbitrary-sleep -- intentional retry backoff
+                time.sleep(3)  # noscan: arbitrary-sleep -- intentional retry backoff
             else:
                 print(f"  Invocations request failed: {e}")
                 return False

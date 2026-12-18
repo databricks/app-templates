@@ -26,7 +26,7 @@ def run_databricks_cli(args: List[str]) -> str:
     """Run databricks CLI command and return output."""
     try:
         # Argument list (no shell); args are built by this script
-        result = subprocess.run(  # nosemgrep: dangerous-subprocess-use-audit
+        result = subprocess.run(  # noscan: dangerous-subprocess-use-audit
             ["databricks"] + args,
             capture_output=True,
             text=True,

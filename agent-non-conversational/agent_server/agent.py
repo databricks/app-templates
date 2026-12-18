@@ -98,7 +98,7 @@ async def invoke_handler(data: dict) -> dict:
         # OpenAI-platform-only features (moderations API, `user`, `max_tokens` for
         # reasoning models) are intentionally not used.
         try:
-            llm_response = openai_client.chat.completions.create(  # nosemgrep: openai-missing-max-tokens-python, openai-missing-user-parameter-python, openai-missing-moderation
+            llm_response = openai_client.chat.completions.create(  # noscan: openai-missing-max-tokens-python, openai-missing-user-parameter-python, openai-missing-moderation
                 model=LLM_MODEL,
                 messages=[
                     {"role": "system", "content": SYSTEM_PROMPT},

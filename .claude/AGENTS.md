@@ -124,8 +124,9 @@ Beyond the agent `test_e2e.py` suite, `.scripts/agent-integration-tests/` also h
 two broader, serial (`-p no:xdist`) suites that run against ONE shared Databricks
 App (`template-e2e-test`): `validate_templates.py` (deploys each template's source
 and browser-verifies it serves — config in `validation-config.yaml`) and
-`functional_test.py` (drives each exemplar's real UI/protocol). Both need the shared
-app's resource bindings + an SSO storageState (`auth_setup.py`). **Use the
+`functional_test.py` (drives each exemplar's real UI/protocol). A template with no
+`app.yaml` (bundle-only) gets one synthesized from its `databricks.yml` app config for
+the deploy copy. Both need the shared app's resource bindings + an SSO storageState (`auth_setup.py`). **Use the
 `validate-templates` skill** (`.claude/skills/validate-templates/` — repo-dev only,
 not synced into templates) for prerequisites, commands, and how to read the reports.
 

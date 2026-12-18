@@ -153,6 +153,9 @@ def pytest_terminal_summary(terminalreporter, exitstatus, config):
             elif config.getoption("--val-verify-as"):
                 verify = config.getoption("--val-verify-as")
             mode = "build" if verify == "build" else "deploy"
+            # Bundle-only templates deploy an app.yaml synthesized from databricks.yml.
+            if mode == "deploy" and not (REPO_ROOT / name / "app.yaml").exists():
+                mode = "deploy (app.yaml synthesized)"
             rows.append({
                 "template": name, "mode": mode, "verify": verify,
                 "outcome": res["outcome"], "duration": res["duration"],

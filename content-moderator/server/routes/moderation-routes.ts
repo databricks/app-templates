@@ -454,6 +454,7 @@ export async function setupModerationRoutes(appkit: AppKitWithLakebase) {
         values.push(req.params.id);
 
         const result = await appkit.lakebase.query(
+          // noscan: databricks.js.sql-injection.template-literal -- SET columns come from a fixed list in code; values are $n parameters
           `UPDATE content_moderation.guidelines
            SET ${setClauses.join(", ")}
            WHERE id = $${paramIdx}::uuid

@@ -22,7 +22,8 @@
 #           entry with no `expect` is skipped (not yet wired / missing a binding).
 #
 # The shared app must have these resource KEYS bound (see AGENTS.md):
-#   serving-endpoint, sql-warehouse, postgres, genie-space, uc-volume, experiment
+#   serving-endpoint, sql-warehouse, postgres, genie-space, uc-volume, experiment,
+#   django-secret-key (a secret resource with READ; any random value)
 # and be CREATED with --forward-user-access-token + the OBO user_api_scopes above.
 profile: dogfood
 shared_app_name: template-e2e-test
@@ -57,6 +58,7 @@ templates:
   streamlit-postgres-app: { verify: html, expect: "Todo List App" }
   dash-postgres-app: { verify: html, expect: "Todo List App" }
   flask-postgres-app: { verify: html, expect: "Todo List App" }
+  django-postgres-app: { verify: html, expect: "Todo List App" }
 
   # ---- Tier 3b: database (Lakebase Provisioned) — may need a `database`-type binding ----
   streamlit-database-app: { verify: html, expect: "Todo List App" }

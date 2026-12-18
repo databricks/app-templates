@@ -180,6 +180,15 @@ def build_template(template_name: str, dest: Path, extra_env: dict | None = None
 
 
 def sync_source(src_dir: Path, ws_path: str, profile: str) -> None:
+    # `databricks sync --full` never deletes remote files it has no snapshot for, and
+    # each run syncs from a fresh temp dir. Without this, files left by an earlier
+    # branch (a test file, or a file a PR deletes) leak into the next deploy.
+    _log(f"Clearing {ws_path}")
+    clear = _run_cmd(["databricks", "workspace", "delete", ws_path, "--recursive", "-p", profile],
+                     timeout=120)
+    missing = ("doesn't exist", "RESOURCE_DOES_NOT_EXIST")  # first deploy: nothing to clear
+    if clear.returncode != 0 and not any(m in (clear.stderr or "") for m in missing):
+        raise AssertionError(f"could not clear {ws_path}: {clear.stderr[-500:]}")
     _log(f"Syncing {src_dir.name} -> {ws_path}")
     _run_with_retries(
         ["databricks", "sync", str(src_dir), ws_path, "-p", profile, "--full"],

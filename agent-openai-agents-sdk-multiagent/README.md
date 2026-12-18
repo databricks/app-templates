@@ -1,7 +1,7 @@
 # Multi-Agent Orchestrator
 
-> **Configuration Required** — This template is **not** ready to run out of the box.
-> You must replace placeholder values before running. See [Configuration](#configuration) below.
+> **Configuration Required** — The app starts without any subagents, but it can't answer questions until you enable at least one.
+> Replace the placeholder values for the subagents you enable. See [Configuration](#configuration) below.
 
 This template demonstrates a multi-agent orchestrator that queries multiple backends from a single Databricks App:
 
@@ -16,7 +16,7 @@ The orchestrator agent decides which tool/backend to use based on the user's que
 
 ## Configuration
 
-Before running, you **must** replace these placeholders in `agent_server/agent.py`:
+To enable a subagent, you **must** replace its placeholders in `agent_server/agent.py`:
 
 | Placeholder | Where | Description |
 |-------------|-------|-------------|
@@ -32,6 +32,8 @@ To add or remove subagents, edit the `SUBAGENTS` list — each entry automatical
 > **Important:** The serving endpoint tools use the **Responses API** exclusively. Your endpoints must appear as **"Agent (Responses)"** in the Task column on the Serving UI in Databricks. Endpoints that only support the Chat Completions API ("LLM" task type) will not work with this template as-is.
 
 > **Tip:** Search for `TODO:` across the project to find all values that need configuration.
+
+With no subagents enabled, the app still starts, logs a WARNING, and answers each request with a setup message that points back to this section.
 
 ## Build with AI Assistance
 

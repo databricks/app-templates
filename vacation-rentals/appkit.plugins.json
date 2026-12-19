@@ -98,8 +98,7 @@
             }
           }
         ]
-      },
-      "stability": "beta"
+      }
     },
     "aiSearch": {
       "name": "aiSearch",
@@ -477,6 +476,17 @@
         }
       },
       "requiredByTemplate": true
+    },
+    "mcp": {
+      "name": "mcp",
+      "displayName": "MCP Server Plugin",
+      "description": "Serve AppKit tools over MCP",
+      "package": "@databricks/appkit",
+      "resources": {
+        "required": [],
+        "optional": []
+      },
+      "stability": "beta"
     },
     "server": {
       "name": "server",

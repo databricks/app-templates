@@ -32,7 +32,7 @@ The `sync-check` CI job re-runs both syncs and fails if anything changes. If it 
   - `package.json` dependencies use exact versions.
   - Commit `package-lock.json`, and make sure every `resolved` URL points at `https://registry.npmjs.org/`, not a private mirror.
   - Only use versions published at least 7 days ago.
-- **Security:** Databricks Apps runs semgrep (community rules) against deployed source, so templates must scan cleanly. Prefer real fixes. For a genuine false positive, add `# nosemgrep: <rule-id>` with a short reason. Pin GitHub Actions to commit SHAs.
+- **Security:** Databricks Apps runs a security scan (semgrep community rules plus Databricks rules) against deployed source, so templates must scan cleanly. Prefer real fixes. For a genuine false positive, add `noscan: <rule-id>` with a short reason. Pin GitHub Actions to commit SHAs.
 
 ## Testing a template in your own workspace
 

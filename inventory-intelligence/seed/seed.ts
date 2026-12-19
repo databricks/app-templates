@@ -625,6 +625,7 @@ async function seedSalesHistory() {
       )
       .join(",");
     await query(
+      // noscan: databricks.js.sql-injection.template-literal, databricks.ts.sql-injection.template-literal -- seed script: interpolates a generated ($1, $2, ...) placeholder list; values are parameters
       `INSERT INTO inventory.sales_transactions (store_id, product_id, quantity_sold, unit_price_cents, sold_at) VALUES ${placeholders}`,
       batch.flat(),
     );
@@ -1027,6 +1028,7 @@ async function seedGoldTables() {
       )
       .join(",");
     await query(
+      // noscan: databricks.js.sql-injection.template-literal, databricks.ts.sql-injection.template-literal -- seed script: interpolates a generated ($1, $2, ...) placeholder list; values are parameters
       `INSERT INTO gold.inventory_overview_sync VALUES ${placeholders} ON CONFLICT (store_id, product_id) DO UPDATE SET
         store_name=EXCLUDED.store_name, region=EXCLUDED.region, sku=EXCLUDED.sku,
         product_name=EXCLUDED.product_name, category=EXCLUDED.category,
@@ -1050,6 +1052,7 @@ async function seedGoldTables() {
       )
       .join(",");
     await query(
+      // noscan: databricks.js.sql-injection.template-literal, databricks.ts.sql-injection.template-literal -- seed script: interpolates a generated ($1, $2, ...) placeholder list; values are parameters
       `INSERT INTO gold.replenishment_recommendations_sync VALUES ${placeholders} ON CONFLICT (store_id, product_id) DO UPDATE SET
         forecast_30d_units=EXCLUDED.forecast_30d_units, recommended_order_qty=EXCLUDED.recommended_order_qty,
         confidence=EXCLUDED.confidence, model_used=EXCLUDED.model_used, generated_at=EXCLUDED.generated_at`,
@@ -1067,6 +1070,7 @@ async function seedGoldTables() {
       )
       .join(",");
     await query(
+      // noscan: databricks.js.sql-injection.template-literal, databricks.ts.sql-injection.template-literal -- seed script: interpolates a generated ($1, $2, ...) placeholder list; values are parameters
       `INSERT INTO gold.low_stock_alerts_sync VALUES ${placeholders} ON CONFLICT (store_id, product_id) DO UPDATE SET
         store_name=EXCLUDED.store_name, region=EXCLUDED.region, sku=EXCLUDED.sku,
         product_name=EXCLUDED.product_name, category=EXCLUDED.category,

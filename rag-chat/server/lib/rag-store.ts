@@ -86,6 +86,7 @@ export async function insertDocument(
   }
 ) {
   const result = await appkit.lakebase.query(
+    // noscan: databricks.js.sql-injection.template-literal, databricks.ts.sql-injection.template-literal -- only the pgvector schema name from config is interpolated; values are $n parameters
     `INSERT INTO rag.documents (content, embedding, metadata)
      VALUES ($1, $2::${vectorSchema}.vector, $3)
      RETURNING id, content, metadata, created_at`,
@@ -96,6 +97,7 @@ export async function insertDocument(
 
 export async function retrieveSimilar(appkit: AppKitWithLakebase, queryEmbedding: number[], limit = 5) {
   const result = await appkit.lakebase.query(
+    // noscan: databricks.js.sql-injection.template-literal, databricks.ts.sql-injection.template-literal -- only the pgvector schema name from config is interpolated; values are $n parameters
     `SELECT id, content, metadata,
             1 - (embedding OPERATOR(${vectorSchema}.<=>) $1::${vectorSchema}.vector) AS similarity
      FROM rag.documents

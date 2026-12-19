@@ -127,8 +127,8 @@ def run_command(
     merged_env = {**os.environ, **(env or {})}
     # cmd is always an argument list built by this script (never shell=True)
     if show_output:
-        return subprocess.run(cmd, check=check, env=merged_env)  # nosemgrep: dangerous-subprocess-use-audit
-    return subprocess.run(  # nosemgrep: dangerous-subprocess-use-audit
+        return subprocess.run(cmd, check=check, env=merged_env)  # noscan: dangerous-subprocess-use-audit
+    return subprocess.run(  # noscan: dangerous-subprocess-use-audit
         cmd, capture_output=capture_output, text=True, check=check, env=merged_env
     )
 
@@ -346,7 +346,7 @@ def authenticate_profile(profile_name: str, host: str = None) -> bool:
 
     try:
         # Run interactively so user can see browser prompt
-        result = subprocess.run(cmd)  # nosemgrep: dangerous-subprocess-use-audit
+        result = subprocess.run(cmd)  # noscan: dangerous-subprocess-use-audit
         return result.returncode == 0
     except Exception as e:
         print_error(f"Authentication failed: {e}")

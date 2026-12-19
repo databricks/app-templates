@@ -53,6 +53,7 @@ for (const statement of statements) {
     if (!name && /UNRESOLVED_COLUMN|DATATYPE_MISMATCH/.test(status.error?.message ?? '')) {
       console.error(
         `\n${input} needs an \`id\` column and a VARIANT \`response\` column. Point INPUT_TABLE at a view that renames yours:\n` +
+          // noscan: databricks.js.sql-injection.template-literal, databricks.ts.sql-injection.template-literal -- prints setup SQL for the user to run; nothing is executed
           `  CREATE VIEW ${input}_review AS SELECT <key column> AS id, <VARIANT column> AS response FROM ${input}`
       );
     }

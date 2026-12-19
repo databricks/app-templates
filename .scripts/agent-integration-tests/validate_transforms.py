@@ -160,8 +160,10 @@ def evaluate_scan(status: str, findings: list[dict], mode: str = "enforce") -> t
     """Judge a deployment's Apps security scan. Pure, so unit-testable.
 
     `status` is the deployment's `scan_status` without the `APP_DEPLOYMENT_SCAN_STATUS_`
-    prefix; `findings` are `{rule, severity, path, line}` dicts with severity
-    `ERROR` / `WARNING` / `INFO`. Modes:
+    prefix; `findings` are `{rule, severity, path, line, suppressed}` dicts with severity
+    `ERROR` / `WARNING` / `INFO`. A finding suppressed in source (a `noscan` comment; the
+    platform keeps it listed with `suppressed_in_source: true`) is counted in the summary
+    but never fails a mode. Modes:
       - `enforce`: fail on any ERROR finding, and on FINDINGS whose findings couldn't be
         read (an empty list), since one of them could be an ERROR. No usable result
         (UNAVAILABLE, PARTIAL, NOT_SCANNED, UNSPECIFIED) is reported but passes: that's
@@ -170,8 +172,10 @@ def evaluate_scan(status: str, findings: list[dict], mode: str = "enforce") -> t
       - `off`: always pass.
     Returns (ok, one-line summary).
     """
-    errors = [f for f in findings if f.get("severity") == "ERROR"]
-    others = [f for f in findings if f.get("severity") != "ERROR"]
+    suppressed = [f for f in findings if f.get("suppressed")]
+    active = [f for f in findings if not f.get("suppressed")]
+    errors = [f for f in active if f.get("severity") == "ERROR"]
+    others = [f for f in active if f.get("severity") != "ERROR"]
 
     def where(fs):
         return ", ".join(f"{f.get('rule')} at {f.get('path')}:{f.get('line')}" for f in fs)
@@ -182,7 +186,8 @@ def evaluate_scan(status: str, findings: list[dict], mode: str = "enforce") -> t
     elif unreadable:
         summary = "findings reported, but they couldn't be read (scanFindings returned none)"
     elif status == "FINDINGS":
-        parts = [f"{len(errors)} error(s)" if errors else "", f"{len(others)} warning/info" if others else ""]
+        parts = [f"{len(errors)} error(s)" if errors else "", f"{len(others)} warning/info" if others else "",
+                 f"{len(suppressed)} suppressed in source" if suppressed else ""]
         summary = "findings: " + ", ".join(p for p in parts if p)
     else:
         summary = f"no scan result ({status})"

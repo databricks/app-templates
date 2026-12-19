@@ -180,6 +180,15 @@ def build_template(template_name: str, dest: Path, extra_env: dict | None = None
 
 
 def sync_source(src_dir: Path, ws_path: str, profile: str) -> None:
+    # `databricks sync --full` never deletes remote files it has no snapshot for, and
+    # each run syncs from a fresh temp dir. Without this, files left by an earlier
+    # branch (a test file, or a file a PR deletes) leak into the next deploy.
+    _log(f"Clearing {ws_path}")
+    clear = _run_cmd(["databricks", "workspace", "delete", ws_path, "--recursive", "-p", profile],
+                     timeout=120)
+    missing = ("doesn't exist", "RESOURCE_DOES_NOT_EXIST")  # first deploy: nothing to clear
+    if clear.returncode != 0 and not any(m in (clear.stderr or "") for m in missing):
+        raise AssertionError(f"could not clear {ws_path}: {clear.stderr[-500:]}")
     _log(f"Syncing {src_dir.name} -> {ws_path}")
     _run_with_retries(
         ["databricks", "sync", str(src_dir), ws_path, "-p", profile, "--full"],
@@ -410,7 +419,10 @@ def run_mcp_calls(app_url: str, storage_state: str, calls) -> None:
         return
     from playwright.sync_api import sync_playwright
 
-    hdrs = {"Accept": "application/json, text/event-stream", "Content-Type": "application/json"}
+    # The Apps gateway rejects cookie-authenticated POSTs without an Origin header (403
+    # "Access denied"), as a CSRF guard; a browser always sends it, so send the app's own.
+    hdrs = {"Accept": "application/json, text/event-stream", "Content-Type": "application/json",
+            "Origin": app_url.rstrip("/")}
     with sync_playwright() as p:
         req = p.request.new_context(storage_state=storage_state, base_url=app_url)
         try:
@@ -499,6 +511,8 @@ def deploy_scan_result(app_name: str, profile: str) -> tuple[str, str, list[dict
                 "path": f.get("file_path"),
                 "line": f.get("line"),
                 "message": (f.get("message") or "").strip(),
+                # Suppressed with a `noscan` comment: still listed by the platform, by design.
+                "suppressed": f.get("suppressed_in_source") is True,
             })
     return deployment_id, status, findings
 
@@ -511,7 +525,8 @@ def check_deploy_scan(template: str, app_name: str, profile: str, mode: str) -> 
     ok, summary = evaluate_scan(status, findings, mode)
     _log(f"  security scan of deployment {deployment_id or '?'}: {summary}")
     for f in findings:
-        _log(f"    [{f['severity']}] {f['rule']} {f['path']}:{f['line']}: {f['message'][:200]}")
+        tag = f"{f['severity']}, suppressed" if f.get("suppressed") else f["severity"]
+        _log(f"    [{tag}] {f['rule']} {f['path']}:{f['line']}: {f['message'][:200]}")
     scans = getattr(pytest, "_val_scans", None)
     if scans is None:
         scans = pytest._val_scans = {}

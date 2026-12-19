@@ -17,7 +17,7 @@ Two complementary suites in `.scripts/agent-integration-tests/`, both **serial**
   text, e.g. the agent chat UI); `mcp`/`api` assert non-5xx and not-login; `build`
   runs `npm ci && npm run build` locally (no deploy); `obo` deploys like `html` but
   its `expect` must be a **success signal** that renders only if the forwarded
-  user token's downstream call succeeded (requires the shared app CREATED with the
+  user token's downstream call succeeded (requires the shared app to have the
   OBO scopes — see Prerequisites; obo entries without `expect` are skipped). The same run also includes
   **deployed crash-handling cases** (`test_crash_diagnostics_deployed`, verify `crash`):
   it deploys the `crash-examples/` fixtures, confirms each CRASHES on startup, and
@@ -37,7 +37,11 @@ See `.scripts/agent-integration-tests/AGENTS.md` for module-level detail.
    with these resource KEYS bound and granted to its service principal — the keys
    must match what templates reference via `valueFrom`:
    `serving-endpoint`, `sql-warehouse`, `postgres` (Lakebase Autoscaling),
-   `database` (Lakebase Provisioned), `genie-space`, `uc-volume`, `experiment`.
+   `database` (Lakebase Provisioned), `genie-space`, `uc-volume`, `experiment`, and
+   `table` (UC table `main.apps_e2e_docreview.input`, `SELECT`; see prerequisite 6).
+   Resource bindings can be added to an existing app. Change just the bindings, so
+   nothing else is reset: `databricks apps create-update <app> --json @body.json` with
+   `{"update_mask": "resources", "app": {"name": "<app>", "resources": [...all of them...]}}`.
 3. **SSO storageState** for the deploy/browser and `--target deployed` runs —
    deployed apps sit behind SSO, which can't be scripted headlessly. Create/refresh
    it (one-time human login; expires ~daily):
@@ -48,16 +52,15 @@ See `.scripts/agent-integration-tests/AGENTS.md` for module-level detail.
    ```
    A row failing with **"app redirected to SSO login — storageState invalid/expired"**
    means re-run `auth_setup.py`.
-4. **OBO (`verify: obo`) — the shared app must be CREATED with the on-behalf-of-user
-   scopes**, not patched later. Databricks binds the forwarded-token scopes at app
-   creation: adding `user_api_scopes` to an existing app (via `apps update`) populates
-   `effective_user_api_scopes` but **never** reaches `X-Forwarded-Access-Token` — not
-   after redeploy, stop/start, or a fresh consent (verified on dogfood). Create the
-   app with `--forward-user-access-token` and the OBO scope union:
-   `sql`, `dashboards.genie`, `files.files`, `serving.serving-endpoints`,
-   `catalog.connections` (plus the resource bindings above).
-   After (re)creating the app, refresh the storageState (step 3) so its session
-   carries the new consent.
+4. **OBO (`verify: obo`): the shared app needs `--forward-user-access-token` and the
+   union of the OBO templates' user scopes**: `sql`, `dashboards.genie`, `files.files`,
+   `serving.serving-endpoints`, `catalog.connections`, `ai-gateway`,
+   `unity-catalog:read`. Scopes can be added to an existing app, with the same masked
+   update as the bindings (`"update_mask": "user_api_scopes"`, with the full list). A
+   new scope takes about **10 minutes** to reach `X-Forwarded-Access-Token`, and only
+   after the user accepts the new consent screen: wait, then re-run `auth_setup.py`
+   (step 3) and accept. Check with a real OBO call that needs the new scope; the
+   scope list on the app isn't proof.
 5. **`mcp-server-open-api-spec` fixtures** (one-time, shared). The app loads an
    OpenAPI spec from the bound `uc-volume` and calls the API through a UC HTTP
    connection with the signed-in user's token, so the user who ran `auth_setup.py`
@@ -92,7 +95,9 @@ See `.scripts/agent-integration-tests/AGENTS.md` for module-level detail.
      "dbfs:/Volumes/<uc-volume catalog>/<schema>/<volume>/docreview-e2e/page0.png"
    ```
    `setup.sql` hard-codes the dogfood volume path in the document's `image_uri`;
-   change it if the shared volume differs. Each run appends approvals to the
+   change it if the shared volume differs. The template reads `INPUT_TABLE` from
+   `valueFrom: table`, so bind `main.apps_e2e_docreview.input` on the shared app
+   under the key `table` (prerequisite 2). Each run appends approvals to the
    fixture's append-only log, which is expected.
 
 ## Running

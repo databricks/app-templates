@@ -1,4 +1,4 @@
-import { matchPath } from 'react-router-dom';
+import { matchPath } from 'react-router';
 
 /**
  * Soft navigation to a chat ID - updates the browser URL without triggering React Router navigation.

@@ -19,6 +19,7 @@ import { toast } from './toast';
 import { useSearchParams } from 'react-router-dom';
 import { useChatVisibility } from '@/hooks/use-chat-visibility';
 import { ChatSDKError } from '@databricks/chatbot-core/errors';
+import { omitOldImages } from '@databricks/chatbot-core/image-history';
 import { useDataStream } from './data-stream-provider';
 import { isCredentialErrorMessage } from '@/lib/oauth-error-utils';
 import { ChatTransport } from '../lib/ChatTransport';
@@ -137,6 +138,10 @@ export function Chat({
         // send previousMessages because the tool result only exists client-side
         // and hasn't been saved to the database yet.
         const needsPreviousMessages = !chatHistoryEnabled || !isUserMessage;
+        // Old images are dropped from this copy of the history (#368). The
+        // UI state keeps them, and so does the stored history, since the chat
+        // server only saves assistant parts from previousMessages.
+        const history = omitOldImages(messages);
 
         return {
           body: {
@@ -153,8 +158,8 @@ export function Chat({
             ...(needsPreviousMessages
               ? {
                   previousMessages: isUserMessage
-                    ? messages.slice(0, -1)
-                    : messages,
+                    ? history.slice(0, -1)
+                    : history,
                 }
               : {}),
             ...body,

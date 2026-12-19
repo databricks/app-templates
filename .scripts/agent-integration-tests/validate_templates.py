@@ -419,7 +419,10 @@ def run_mcp_calls(app_url: str, storage_state: str, calls) -> None:
         return
     from playwright.sync_api import sync_playwright
 
-    hdrs = {"Accept": "application/json, text/event-stream", "Content-Type": "application/json"}
+    # The Apps gateway rejects cookie-authenticated POSTs without an Origin header (403
+    # "Access denied"), as a CSRF guard; a browser always sends it, so send the app's own.
+    hdrs = {"Accept": "application/json, text/event-stream", "Content-Type": "application/json",
+            "Origin": app_url.rstrip("/")}
     with sync_playwright() as p:
         req = p.request.new_context(storage_state=storage_state, base_url=app_url)
         try:

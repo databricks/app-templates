@@ -77,7 +77,11 @@ templates:
   agent-non-conversational: { verify: api, replace: { 'valueFrom: llm-endpoint': 'valueFrom: serving-endpoint' } }   # API-only (/invocations), no chat UI at /
   agent-openai-advanced: { verify: spa, replace: { 'valueFrom: llm-endpoint': 'valueFrom: serving-endpoint' } }
   agent-openai-agents-sdk: { verify: spa, replace: { 'valueFrom: llm-endpoint': 'valueFrom: serving-endpoint' } }
-  agent-openai-agents-sdk-multiagent: { verify: spa }
+  # Bundle-only (no app.yaml): the harness synthesizes app.yaml from databricks.yml's
+  # app config, so the same `llm-endpoint` -> `serving-endpoint` mapping applies.
+  # The shipped template has every SUBAGENTS entry commented out, and agent.py asserts
+  # at import that one is set, so it fails to start until a subagent is configured.
+  agent-openai-agents-sdk-multiagent: { verify: spa, replace: { 'valueFrom: llm-endpoint': 'valueFrom: serving-endpoint' } }
   agent-migration-from-model-serving: { verify: spa }
   agent-adk: { verify: spa }
 

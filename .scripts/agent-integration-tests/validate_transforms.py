@@ -126,29 +126,74 @@ def mcp_result_text(reply: dict) -> str:
     return json.dumps(_unwrap_json_strings(body))
 
 
+_INTERPOLATION = "${"
+
+
+def _literal(value, where: str) -> str:
+    """A bundle string as a literal app.yaml value, or raise on `${...}`.
+
+    The harness does not evaluate bundle interpolations (``${var.*}``,
+    ``${resources.*}``, ``${bundle.*}``), so one left in the output would reach the
+    app as the literal text. Fail here with the location instead.
+    """
+    text = str(value).lower() if isinstance(value, bool) else str(value)
+    if _INTERPOLATION in text:
+        raise ValueError(
+            f"{where} = {text!r} uses a bundle interpolation, which the deploy-validation "
+            "harness can't resolve. Write the literal value in databricks.yml, or give the "
+            "template an app.yaml."
+        )
+    return text
+
+
 def app_yaml_from_bundle(databricks_yml: str) -> str | None:
-    """Build an app.yaml from a bundle's (single) app `config`, or None if it has none.
+    """Build an app.yaml from a bundle's single app `config`, or None if it has no command.
 
     Bundle-only templates (no app.yaml) can't be deployed to the shared app by a
     source deploy, which reads the run command and env from app.yaml. Their
     databricks.yml carries the same thing under resources.apps.<key>.config, so
-    write it out — `value_from` becomes app.yaml's `valueFrom`, which resolves
-    against the shared app's resource keys like any other template's.
+    write it out: `command` as-is, and each env entry's `value` (coerced to a string,
+    as app.yaml requires) or `value_from`, which becomes app.yaml's `valueFrom`. A
+    `valueFrom` resolves against the shared app's resource keys, so template keys
+    the shared app binds under another name are mapped with validation-config's
+    `replace` (applied after this, by prepare_source's caller). Everything else in
+    `config` and the bundle's `resources` / `targets` is not used.
+
+    Raises ValueError for a bundle with several apps, an env entry that doesn't have
+    exactly one of `value`/`value_from`, or a `${...}` interpolation.
     """
     cfg = yaml.safe_load(databricks_yml) or {}
     apps = ((cfg.get("resources") or {}).get("apps") or {})
-    if len(apps) != 1:
+    if not apps:
         return None
-    config = (next(iter(apps.values())) or {}).get("config") or {}
+    if len(apps) != 1:
+        raise ValueError(
+            f"bundle declares {len(apps)} apps ({', '.join(apps)}); app.yaml can only be "
+            "synthesized for a single-app bundle"
+        )
+    key, app = next(iter(apps.items()))
+    config = (app or {}).get("config") or {}
     if not config.get("command"):
         return None
+    path = f"resources.apps.{key}.config"
+    command = config["command"]
+    if isinstance(command, list):
+        command = [_literal(c, f"{path}.command") for c in command]
+    else:
+        command = _literal(command, f"{path}.command")
     env = []
-    for entry in config.get("env") or []:
-        entry = dict(entry)
-        if "value_from" in entry:
-            entry["valueFrom"] = entry.pop("value_from")
-        env.append(entry)
-    return yaml.safe_dump({"command": config["command"], "env": env}, sort_keys=False)
+    for i, entry in enumerate(config.get("env") or []):
+        where = f"{path}.env[{i}]"
+        has_value, has_ref = "value" in entry, "value_from" in entry
+        if has_value == has_ref:
+            raise ValueError(f"{where} needs exactly one of `value` or `value_from`")
+        out = {"name": _literal(entry["name"], f"{where}.name")}
+        if has_ref:
+            out["valueFrom"] = _literal(entry["value_from"], f"{where}.value_from")
+        else:
+            out["value"] = _literal(entry["value"], f"{where}.value")
+        env.append(out)
+    return yaml.safe_dump({"command": command, "env": env}, sort_keys=False, default_flow_style=False)
 
 
 # Scan statuses from the Apps API (`AppDeploymentScanStatus`, prefix stripped) that mean the

@@ -7,7 +7,8 @@
   "types": "./dist/index.d.ts",
   "exports": {
     ".": "./src/index.ts",
-    "./errors": "./src/errors.ts"
+    "./errors": "./src/errors.ts",
+    "./image-history": "./src/image-history.ts"
   },
   "publishConfig": {
     "exports": {
@@ -29,6 +30,16 @@
         "require": {
           "types": "./dist/errors.d.ts",
           "default": "./dist/errors.cjs"
+        }
+      },
+      "./image-history": {
+        "import": {
+          "types": "./dist/image-history.d.ts",
+          "default": "./dist/image-history.js"
+        },
+        "require": {
+          "types": "./dist/image-history.d.ts",
+          "default": "./dist/image-history.cjs"
         }
       }
     }

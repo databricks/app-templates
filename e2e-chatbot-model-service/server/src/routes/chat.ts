@@ -5,7 +5,6 @@ import {
   type Router as RouterType,
 } from 'express';
 import {
-  convertToModelMessages,
   createUIMessageStream,
   streamText,
   generateText,
@@ -61,6 +60,7 @@ import {
 import { ChatSDKError } from '@databricks/chatbot-core/errors';
 import { storeMessageMeta } from '../lib/message-meta-store';
 import { drainStreamToWriter, fallbackToGenerateText } from '../lib/stream-fallback';
+import { toModelMessages } from '../lib/model-messages';
 
 export const chatRouter: RouterType = Router();
 
@@ -228,7 +228,7 @@ chatRouter.post('/', requireAuth, async (req: Request, res: Response) => {
     const streamId = generateUUID();
 
     const model = await myProvider.languageModel(selectedChatModel);
-    const modelMessages = await convertToModelMessages(uiMessages);
+    const modelMessages = await toModelMessages(uiMessages);
     const requestHeaders = {
       // Forward the OBO user token to the model service
       ...(req.headers['x-forwarded-access-token']

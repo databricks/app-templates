@@ -24,7 +24,10 @@
       ],
       "@databricks/chatbot-auth": ["../packages/auth/src/index.ts"],
       "@databricks/chatbot-core": ["../packages/core/src/index.ts"],
-      "@databricks/chatbot-core/errors": ["../packages/core/src/errors.ts"]
+      "@databricks/chatbot-core/errors": ["../packages/core/src/errors.ts"],
+      "@databricks/chatbot-core/image-history": [
+        "../packages/core/src/image-history.ts"
+      ]
     }
   },
   "include": ["src"],

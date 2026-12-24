@@ -54,13 +54,13 @@
     "@types/jest": "30.0.0",
     "@types/node": "22.20.5",
     "concurrently": "9.2.5",
-    "eslint": "10.14.0",
+    "eslint": "10.16.0",
     "jest": "30.5.2",
     "prettier": "3.9.10",
     "ts-jest": "29.4.15",
     "tsx": "4.23.15",
     "typescript": "5.9.3",
-    "typescript-eslint": "8.72.1"
+    "typescript-eslint": "8.75.0"
   },
   "keywords": [
     "databricks",
@@ -74,6 +74,19 @@
   "author": "Databricks",
   "license": "Apache-2.0",
   "overrides": {
-    "shell-quote": "1.12.0"
+    "shell-quote": "1.12.0",
+    "@jest/reporters": {
+      "glob": "14.0.6"
+    },
+    "jest-config": {
+      "glob": "14.0.6"
+    },
+    "jest-runtime": {
+      "glob": "14.0.6"
+    },
+    "test-exclude": {
+      "glob": "14.0.6",
+      "minimatch": "11.0.10"
+    }
   }
 }

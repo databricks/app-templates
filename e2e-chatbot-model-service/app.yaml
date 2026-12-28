@@ -2,6 +2,10 @@ command: ["npm", "run", "start"]
 runtime: nodejs22
 
 env:
+  # Optional for UI-created apps. Use the instance name, not its host or resource key.
+  # Bundle deployments supply the instance name through config.env.
+  # - name: LAKEBASE_INSTANCE_NAME
+  #   value: your-provisioned-instance-name
   - name: DATABRICKS_MODEL_SERVICE
     valueFrom: model-service
   # FEEDBACK RESOURCE: Uncomment to enable the feedback UI (requires experiment resource in databricks.yml)

@@ -25,6 +25,12 @@ resources:
       name: db-chatbot-model-service-${var.resource_name_suffix}
       description: "Agentic Chat application for Unity Catalog model services (Unity Gateway)"
       source_code_path: .
+      config:
+        env:
+          # Also available during db:migrate, without listing workspace instances.
+          # This name matches the optional chatbot_lakebase resource below.
+          - name: LAKEBASE_INSTANCE_NAME
+            value: ${var.database_instance_name}-${var.resource_name_suffix}
       resources:
         - name: model-service
           description: "Unity Catalog model service the app chats with"

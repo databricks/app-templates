@@ -1,4 +1,4 @@
-import { Outlet } from 'react-router-dom';
+import { Outlet } from 'react-router';
 import { useEffect } from 'react';
 
 const LIGHT_THEME_COLOR = 'hsl(0 0% 100%)';

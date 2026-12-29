@@ -1,4 +1,4 @@
-import { useParams } from 'react-router-dom';
+import { useParams } from 'react-router';
 import { useState, useEffect } from 'react';
 import { Chat } from '@/components/chat';
 import { useSession } from '@/contexts/SessionContext';

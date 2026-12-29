@@ -2,7 +2,7 @@ import { useState, useEffect } from 'react';
 import { Chat } from '@/components/chat';
 import { generateUUID } from '@/lib/utils';
 import { useSession } from '@/contexts/SessionContext';
-import { useLocation } from 'react-router-dom';
+import { useLocation } from 'react-router';
 
 export default function NewChatPage() {
   const { session } = useSession();

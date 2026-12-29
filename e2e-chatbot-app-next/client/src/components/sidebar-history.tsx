@@ -1,5 +1,5 @@
 import { isToday, isYesterday, subMonths, subWeeks } from 'date-fns';
-import { useParams, useNavigate } from 'react-router-dom';
+import { useParams, useNavigate } from 'react-router';
 import { useState } from 'react';
 import { getChatIdFromPathname } from '@/lib/navigation';
 

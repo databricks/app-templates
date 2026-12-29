@@ -48,7 +48,7 @@ UV_INDEX_URL=https://pypi-proxy.cloud.databricks.com/simple UV_SYSTEM_CERTS=1 \
 - `--error` makes findings exit non-zero. Treat local results as **advisory** — the
   ruleset won't perfectly match the platform; the on-deploy scan (Phase 3) is
   authoritative.
-- For a genuine false positive, suppress inline with `# nosemgrep: <rule-id>` + a
+- For a genuine false positive, suppress inline with `noscan: <rule-id>` + a
   short justification. Also confirm the `.claude/AGENTS.md` hygiene rules: exact npm
   versions, SHA-pinned GitHub Actions, `exclude-newer` in agent `pyproject.toml`.
 

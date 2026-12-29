@@ -92,6 +92,7 @@ feedbackRouter.post('/', requireAuth, async (req: Request, res: Response) => {
         if (existingAssessmentId) {
           // PATCH to update the existing assessment
           mlflowResponse = await fetch(
+            // noscan: databricks.js.ssrf.fetch-request-input -- host is the app's own workspace URL from server config; only encodeURIComponent'd trace/assessment IDs vary
             `${hostUrl}/api/3.0/mlflow/traces/${encodeURIComponent(traceId)}/assessments/${encodeURIComponent(existingAssessmentId)}`,
             {
               method: 'PATCH',
@@ -113,6 +114,7 @@ feedbackRouter.post('/', requireAuth, async (req: Request, res: Response) => {
           );
         } else {
           mlflowResponse = await fetch(
+            // noscan: databricks.js.ssrf.fetch-request-input -- host is the app's own workspace URL from server config; only encodeURIComponent'd trace/assessment IDs vary
             `${hostUrl}/api/3.0/mlflow/traces/${encodeURIComponent(traceId)}/assessments`,
             {
               method: 'POST',

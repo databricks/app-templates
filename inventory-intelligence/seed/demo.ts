@@ -745,6 +745,7 @@ async function ensureSalesHistory() {
       )
       .join(",");
     await query(
+      // noscan: databricks.js.sql-injection.template-literal, databricks.ts.sql-injection.template-literal -- seed script: interpolates a generated ($1, $2, ...) placeholder list; values are parameters
       `INSERT INTO inventory.sales_transactions (store_id, product_id, quantity_sold, unit_price_cents, sold_at) VALUES ${placeholders}`,
       batch.flat(),
     );
@@ -1050,6 +1051,7 @@ async function refreshGoldTables() {
       )
       .join(",");
     await query(
+      // noscan: databricks.js.sql-injection.template-literal, databricks.ts.sql-injection.template-literal -- seed script: interpolates a generated ($1, $2, ...) placeholder list; values are parameters
       `INSERT INTO gold.inventory_overview_sync VALUES ${placeholders}
        ON CONFLICT (store_id, product_id) DO UPDATE SET
          store_name=EXCLUDED.store_name, region=EXCLUDED.region, sku=EXCLUDED.sku,
@@ -1073,6 +1075,7 @@ async function refreshGoldTables() {
       )
       .join(",");
     await query(
+      // noscan: databricks.js.sql-injection.template-literal, databricks.ts.sql-injection.template-literal -- seed script: interpolates a generated ($1, $2, ...) placeholder list; values are parameters
       `INSERT INTO gold.replenishment_recommendations_sync VALUES ${placeholders}
        ON CONFLICT (store_id, product_id) DO UPDATE SET
          forecast_30d_units=EXCLUDED.forecast_30d_units,
@@ -1092,6 +1095,7 @@ async function refreshGoldTables() {
       )
       .join(",");
     await query(
+      // noscan: databricks.js.sql-injection.template-literal, databricks.ts.sql-injection.template-literal -- seed script: interpolates a generated ($1, $2, ...) placeholder list; values are parameters
       `INSERT INTO gold.low_stock_alerts_sync VALUES ${placeholders}
        ON CONFLICT (store_id, product_id) DO UPDATE SET
          store_name=EXCLUDED.store_name, region=EXCLUDED.region, sku=EXCLUDED.sku,

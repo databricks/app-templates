@@ -26,7 +26,7 @@ def _wait_for_server_startup(url: str, timeout: int = 10):
                 return response
         except Exception as e:
             last_exc = e
-        time.sleep(0.1)  # nosemgrep: arbitrary-sleep -- intentional poll interval while waiting for server startup
+        time.sleep(0.1)  # noscan: arbitrary-sleep -- intentional poll interval while waiting for server startup
     if last_exc:
         raise last_exc
 

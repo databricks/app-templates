@@ -15,7 +15,7 @@
  *     permission: CAN_EDIT
  */
 
-import { execSync } from 'node:child_process';
+import { execFileSync } from 'node:child_process';
 
 function usage(): never {
   console.error(`Usage: npx tsx scripts/get-experiment-id.ts [options]
@@ -40,10 +40,11 @@ Once you have the experiment name, set it in databricks.yml:
 
 function getHost(): string {
   try {
-    const output = execSync('databricks auth describe --output json', {
-      encoding: 'utf-8',
-      stdio: ['pipe', 'pipe', 'pipe'],
-    });
+    const output = execFileSync(
+      'databricks',
+      ['auth', 'describe', '--output', 'json'],
+      { encoding: 'utf-8', stdio: ['pipe', 'pipe', 'pipe'] },
+    );
     const parsed = JSON.parse(output) as { details?: { host?: string } };
     const host = parsed?.details?.host;
     if (!host) {
@@ -63,8 +64,10 @@ function getHost(): string {
 
 function getToken(host: string): string {
   try {
-    const output = execSync(
-      `databricks auth token --host "${host}" --output json`,
+    // Arguments go straight to the CLI (no shell), so values are never parsed as shell syntax.
+    const output = execFileSync(
+      'databricks',
+      ['auth', 'token', '--host', host, '--output', 'json'],
       { encoding: 'utf-8', stdio: ['pipe', 'pipe', 'pipe'] },
     );
     const parsed = JSON.parse(output) as { access_token?: string };
@@ -111,8 +114,9 @@ async function handleEndpoint(
   console.error(`🔍 Looking up experiment for serving endpoint: ${value}`);
   let endpointJson: string;
   try {
-    endpointJson = execSync(
-      `databricks serving-endpoints get "${value}" --output json`,
+    endpointJson = execFileSync(
+      'databricks',
+      ['serving-endpoints', 'get', value, '--output', 'json'],
       { encoding: 'utf-8', stdio: ['pipe', 'pipe', 'pipe'] },
     );
   } catch {

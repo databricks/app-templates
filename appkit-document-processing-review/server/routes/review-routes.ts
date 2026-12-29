@@ -126,6 +126,7 @@ async function describeSetup(asUser: () => UserScopedAnalytics, t: Tables): Prom
     // The catalog is an identifier, so it can't be a parameter. QUALIFIED_NAME
     // already limits it to letters, digits and underscores.
     const result = await user.analytics.query(
+      // noscan: databricks.js.sql-injection.template-literal -- only the catalog/schema/table identifiers from INPUT_TABLE (validated as letters, digits, underscores) are interpolated; values are bound parameters
       `
       SELECT column_name AS name, data_type AS type
       FROM \`${catalog}\`.information_schema.columns
@@ -153,6 +154,7 @@ export function setupReviewRoutes(appkit: AppKitWithAnalytics) {
       }
       try {
         // The view has one row per input document, so no join is needed here.
+        // noscan: databricks.js.sql-injection.template-literal, databricks.ts.sql-injection.template-literal -- only the catalog/schema/table identifiers from INPUT_TABLE (validated as letters, digits, underscores) are interpolated; values are bound parameters
         const result = await appkit.asUser(req).analytics.query(`
           SELECT id,
                  approval_count > 0 AS approved,
@@ -190,6 +192,7 @@ export function setupReviewRoutes(appkit: AppKitWithAnalytics) {
       }
       try {
         const result = await appkit.asUser(req).analytics.query(
+          // noscan: databricks.js.sql-injection.template-literal -- only the catalog/schema/table identifiers from INPUT_TABLE (validated as letters, digits, underscores) are interpolated; values are bound parameters
           `
           SELECT to_json(v.response)          AS response,
                  to_json(v.latest_approved_response) AS approved_response,
@@ -244,6 +247,7 @@ export function setupReviewRoutes(appkit: AppKitWithAnalytics) {
         // reviewers of one document produce two comparable opinions rather than
         // one building on the other; the log keeps both.
         const current = await user.analytics.query(
+          // noscan: databricks.js.sql-injection.template-literal, databricks.ts.sql-injection.template-literal -- only the catalog/schema/table identifiers from INPUT_TABLE (validated as letters, digits, underscores) are interpolated; values are bound parameters
           `
           SELECT to_json(response) AS base
           FROM ${t.approved}
@@ -272,6 +276,7 @@ export function setupReviewRoutes(appkit: AppKitWithAnalytics) {
         }
 
         await user.analytics.query(
+          // noscan: databricks.js.sql-injection.template-literal, databricks.ts.sql-injection.template-literal -- only the catalog/schema/table identifiers from INPUT_TABLE (validated as letters, digits, underscores) are interpolated; values are bound parameters
           `
           INSERT INTO ${t.log} (id, approver, approved_at, approved_response)
           SELECT :id, :approver, current_timestamp(), parse_json(:approved_response)

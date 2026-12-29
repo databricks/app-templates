@@ -295,6 +295,7 @@ export async function setupSaasRoutes(appkit: AppKitWithLakebase) {
         values.push(req.params.id);
 
         const result = await appkit.lakebase.query(
+          // noscan: databricks.js.sql-injection.template-literal -- only fixed SQL fragments from code are interpolated; values are $n parameters
           `UPDATE saas_tracker.subscriptions
            SET ${setClauses.join(", ")}
            WHERE id = $${paramIdx}::uuid
@@ -331,6 +332,7 @@ export async function setupSaasRoutes(appkit: AppKitWithLakebase) {
             : "";
 
         const result = await appkit.lakebase.query(
+          // noscan: databricks.js.sql-injection.template-literal, databricks.ts.sql-injection.template-literal -- only fixed SQL fragments from code are interpolated; values are $n parameters
           `UPDATE saas_tracker.subscriptions
            SET status = $1${cancellationClause}, updated_at = NOW()
            WHERE id = $2::uuid

@@ -60,12 +60,12 @@ def get_client(agent_url: str) -> OpenAI | DatabricksOpenAI:
 def _create_response(client: OpenAI | DatabricksOpenAI, **kwargs):
     # Requests go to the agent server (local or a Databricks App), not the OpenAI
     # platform, so OpenAI-only abuse-monitoring params like safety_identifier don't apply.
-    return client.responses.create(**kwargs)  # nosemgrep: openai-missing-safety-identifier-python
+    return client.responses.create(**kwargs)  # noscan: openai-missing-safety-identifier-python
 
 
 def _wait_for_completion(client: OpenAI | DatabricksOpenAI, response_id: str, resp):
     while resp.status in ("queued", "in_progress"):
-        time.sleep(2)  # nosemgrep: arbitrary-sleep -- intentional poll interval
+        time.sleep(2)  # noscan: arbitrary-sleep -- intentional poll interval
         resp = client.responses.retrieve(response_id)
     return resp
 

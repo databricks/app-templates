@@ -64,6 +64,7 @@ async function submitDecision(latestOrder: Record<string, unknown> | undefined, 
     res as unknown as Response
   );
 
+  // noscan: databricks.js.sql-injection.template-literal -- test helper: matches recorded query text, runs no SQL
   const insertParams = (table: string) => queries.find((q) => q.text.includes(`INSERT INTO ${table}`))?.params;
   const writes = queries.filter((q) => /^\s*(WITH|INSERT|UPDATE)\b/.test(q.text));
   return { res, writes, insertParams };
